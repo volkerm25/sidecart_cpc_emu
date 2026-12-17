@@ -1,0 +1,159 @@
+# Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
+
+Stand 2026-12-17, nach Phase 0. Drittes Projekt nach `sidecart_c64_emu` und
+`sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
+enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
+
+## 1. Konzept (wie C64 und 800XL)
+
+- Der RP2040 (250 MHz, 1,15 V) emuliert den CPC auf **core 1**. Core 0 bedient das
+  Template: Cartridge-Bus zum ST, Befehle, SD-Karte, Setup-Menü.
+- Der Atari ST (einfacher ST, keine STE-Funktionen) zeigt nur das Bild, spielt den Ton
+  auf dem YM2149 und liefert Tastatur und Joystick.
+- Grundlage ist `md-microfirmware-template` v1.3.0 (Remote `template`). App-UUID
+  `fb38ddf9-d35d-423e-9384-b6d7be6daf43`, Dev-UUID wie immer `44444444-…`.
+- Wi-Fi bleibt aus (`CPC_NO_WIFI`, lwIP-Pools minimal), weil das RAM gebraucht wird.
+
+## 2. Der Kern: Caprice32 aus frank-cpc
+
+- Submodul `third_party/frank-cpc` (github.com/rh1tech/frank-cpc, GPL v3, flach
+  geklont), **nie direkt ändern**. Das verschachtelte Submodul `frank-sdk` wird nur
+  mitgeklont, nicht gebaut.
+- frank-cpc ist für den **RP2350** mit 8 MB PSRAM gebaut (504 MHz, ~10 ms pro Frame).
+  Genutzt wird nur der Kern `src/cap32/`: `z80.cpp`, `cap32.cpp` (Gate Array, PPI,
+  I/O, Banking), `crtc.cpp`, `psg.cpp` (nur die AY-Register; Synthese aus mit
+  `CPC.snd_enabled = 0`), `fdc.cpp`, `disk.cpp`, `tape.cpp` (z80.cpp ruft hinein),
+  `asic.cpp` (CPC Plus, vom CRTC referenziert).
+- Nicht gebaut: `cpc_adapter.cpp` (PSRAM, frank-sdk-Video/-Ton), `src/frank/`,
+  IPF/capsimg, Cartridges, Dandanator, Multiface II.
+- **`rp/src/cpc/cpcmachine.cpp`** ersetzt `cpc_adapter.cpp`: definiert die globalen
+  Strukturen des Kerns (`CPC`, `CRTC`, `GateArray`, …), Stubs für Dandanator/MF2/
+  Cartridge/Tape-Fastload, und legt `pbRAM` auf `ram_shadow` (z80.cpp). frank-cpc
+  schreibt jedes RAM-Byte in den SRAM-Schatten *und* ins PSRAM; hier ist beides
+  dasselbe Array, die 64 KB CPC-RAM kosten also 64 KB.
+- `rp/src/cpc/shim/psram_allocator.h` ersetzt den gleichnamigen frank-cpc-Header
+  (crtc.cpp bindet ihn ein, benutzt ihn aber nicht).
+- Disc-Laufwerke fehlen noch: `t_drive` hält eine ganze Diskette (~168 KB) und
+  braucht einen Track-Cache. Bis dahin ist `driveA_p`/`driveB_p` NULL und AMSDOS wird
+  **nicht eingeblendet** (`cpchost.c`), damit nichts den FDC erreicht. Ohne AMSDOS
+  bootet der 664 direkt in BASIC 1.1.
+
+## 3. Dateien und ROMs
+
+- `rp/src/cpc/cpcroms.c`: ROMs von der SD-Karte `/cpc/roms/` in den Flash-Bereich
+  `CPCROMS_FLASH` (0x10113000, 52 KB, oberes Ende von `ROM_TEMP`): OS, BASIC, AMSDOS
+  je 16 KB, dann ein Deskriptor-Sektor (zuletzt geschrieben). `cpc664.rom` (32 KB, OS
+  + BASIC) Pflicht, `amsdos.rom` (16 KB) optional. Danach läuft der CPC auch ohne
+  Karte. `CPC_ROMS_IN_RAM=1` legt das untere ROM (OS) ins RAM – noch nicht gemessen.
+- Amstrad-ROMs sind nicht im Repo. frank-cpc liefert sie in `sdcard/cpc.zip` mit
+  (Ordner `cpc/rom/`). Zum Testen liegen Kopien in `sdcard/cpc/roms/` (gitignored).
+  Offene Frage: Amstrad hat die Weitergabe der CPC-ROMs mit Emulatoren erlaubt; prüfen,
+  ob wir sie dann mitliefern dürfen.
+
+## 4. Speicher (Build nach Phase 0)
+
+- Flash: Binary endet bei 0x10050E68 (~324 KB).
+- RAM (192 KB bis 0x20030000):
+  - `.data` endet bei 0x20006150 (24,7 KB, enthält den CRTC-Code und die nicht-
+    konstanten Tabellen `M0Map`…`M3Map` aus crtc.cpp, 8 KB). Damit liegt das
+    16-KB-ausgerichtete `commRing` bei 0x20008000; die Lücke davor (~7,8 KB) ist
+    verschenkt. Kommt `.data` unter 0x20004000, rückt alles 16 KB tiefer.
+  - `.bss` bis 0x20026DAC (darin `ram_shadow`, 64 KB CPC-RAM).
+  - Heap 24 KB (`CPC_HEAP_SIZE` in `rp/src/CMakeLists.txt`, Template-Spitze 13,1 KB
+    gemessen), danach ~12,6 KB frei.
+- Sparpotenzial: `asic.cpp` .bss 5,5 KB (CPC Plus, unnötig), `M0Map`…`M3Map` 8 KB
+  (könnten const sein → Patch), die commRing-Lücke.
+- **Linkerskript** (`rp/src/memmap_rp.ld`): frank-cpc markiert Z80, CRTC, PSG und
+  I/O als `.time_critical.*` (→ RAM). Bei -O3 ist der Z80-Code allein ~104 KB.
+  Deshalb holt die `.text`-Regel `.time_critical.z80/.cap32/.psg` in den Flash;
+  `crtc.cpp` (Code ~5 KB) ist dort per `EXCLUDE_FILE` ausgenommen und landet im RAM.
+- Flash schreiben nur mit gestopptem core 1 (`cpchost_stop`), wie bei C64/800XL.
+
+## 5. Messungen
+
+Auf dem Gerät (Setup-Menü `C`), 250 MHz, CPC 664 am BASIC-Prompt, ohne AMSDOS:
+
+| Build | fps | Last | schlechtester Frame |
+|---|---|---|---|
+| Alles aus dem Flash | 27,1 | 184 % | 215 % |
+| CRTC im RAM | 32 | 157 % | 186 % |
+
+Aufteilung (CRTC im RAM; `crtc_cycle` per `-Wl,--wrap=_Z10crtc_cyclei` umgeleitet
+und mit dem SysTick von core 1 gezählt, siehe `cpchost.c`):
+**CRTC 23,7 ms pro Frame, Rest (Z80, I/O) 7,8 ms.** Ein CPC-Frame hat 19.968 µs.
+
+Auf dem PC (`tools/host`, gprof): 71 % `crtc_cycle`, 26 % `z80_execute`. Das
+Pixel-Rendern des CRTC abgeschaltet spart nur ~3 % – teuer ist das taktgenaue
+Zählwerk selbst. `crtc_cycle` wird nach jedem Z80-Befehl aufgerufen (~6.800-mal pro
+Frame) und läuft pro Aufruf über jede CPC-Mikrosekunde (~20.000 Durchläufe pro Frame,
+auf dem M0+ ~300 Takte je Durchlauf).
+
+**Folgerung:** Der Z80 (39 % eines Frames, sogar aus dem Flash) ist kein Problem.
+Der CRTC von Caprice32 ist für den RP2040 zu teuer.
+
+## 6. Entscheidung: eigener zeilenweiser CRTC + Gate Array (Phase 1)
+
+Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
+
+- Rechnet **pro Rasterzeile** (alle R0+1 µs, normal 64), nicht pro µs. Pro Z80-Befehl
+  nur Zyklen aufsummieren; erst bei vollendeter Zeile den Zeilenschritt ausführen.
+- Zeilenschritt: Rasterzähler (C9 bis R9), Zeichenzeilen (C4 bis R4, dann vertikale
+  Anpassung R5), VSYNC bei C4 == R7 für R3>>4 Zeilen (0 → 16), Display-Enable
+  (C4 < R6), MA am Bildanfang aus R12/R13, je Zeichenzeile MA += R1.
+- Gate-Array-Interrupt: bei jedem HSYNC `GateArray.sl_count++`, bei 52 →
+  `z80.int_pending = 1`, Zähler 0; zwei HSYNCs nach VSYNC-Beginn Zähler zurück (bei
+  ≥ 32 vorher Interrupt). Die Z80-Seite (Bestätigung, Bit 5 löschen) steht schon in
+  `z80.cpp` (Zeile ~969) und `cap32.cpp` (~436).
+- `CRTC.flag_invsync` setzen/löschen (PPI Port B Bit 0, `cap32.cpp` ~331).
+  `VDU.frame_completed = 1` am Bildende (z80_execute gibt dann `EC_FRAME_COMPLETE`).
+- Moduswechsel (`GateArray.requested_scr_mode`) beim HSYNC übernehmen.
+- **Bild:** pro sichtbarer Zeile Startadresse, Modus und ggf. geänderte Palette
+  merken; core 0 wandelt direkt aus dem CPC-RAM in ST-Bitplanes (MODE 1 → ST Low-Res
+  2 Planes, MODE 0 → Low-Res 4 Planes mit Pixelverdopplung, MODE 2 → ST Mid-Res).
+- **Einbau ohne Submodul-Änderung:** `--wrap=_Z10crtc_cyclei` leitet die Aufrufe aus
+  z80.cpp schon heute um (`cpchost.c`). Der eigene CRTC übernimmt dort, statt
+  `__real_…` aufzurufen. Was crtc.cpp sonst für den Rest des Kerns liefert und
+  ersetzt oder beibehalten werden muss (aus `nm`):
+  - cap32.cpp: `crtc_init`, `crtc_reset`, `crtc_update_r3`, `update_skew`,
+    `crtc_recompute_next_event`, `crtc_update_palette_cache`, `CharMR1/2`, `flags1`,
+    `new_dt`, `crtc_type` (Registerschreibzugriffe R0–R17 laufen über
+    `z80_OUT_handler` in cap32.cpp, ab ~Zeile 377).
+  - asic.cpp (nur CPC Plus): `palette_byte`, `active_halfwidth_lut`,
+    `crtc_active_display_offset`, `crtc_sl0_scrln`.
+  - Variante: crtc.cpp ganz weglassen und diese Symbole selbst definieren, oder
+    crtc.cpp gelinkt lassen (Init/Register) und nur `crtc_cycle` ersetzen.
+- **Prüfen auf dem PC:** `tools/host` mit beiden CRTCs: gleiches Bild nach dem Boot,
+  gleiche Interrupt-Abstände (Z80-Zyklen zwischen `int_pending`), gleiche
+  Frame-Länge. Danach erst aufs Gerät.
+- **Preis:** Effekte innerhalb einer Zeile (Farb-/Moduswechsel mitten in der Zeile,
+  Overscan-/Rupture-Tricks mancher Demos) gehen verloren. Spiele mit Rasterfarben pro
+  Zeile funktionieren.
+
+## 7. Phasenplan
+
+0. **Machbarkeit** – erledigt: Kern auf core 1, ROMs von SD in Flash, Messung im Menü
+   `C`, Text-Erkennung des MODE-1-Bildschirms (`cpcmachine_getTextRow`), Host-Test.
+1. **Eigener CRTC/Gate Array** pro Zeile (Abschnitt 6), Ziel 50 fps.
+2. **Bild zum ST:** Viewer aus C64/800XL übernehmen (`target/atarist/src/userfw.s`),
+   CPC-Palette (27 Farben, 3 Stufen je Kanal) → ST-Palette (0/3/7 von 7), Modi.
+3. **Eingabe:** ST-Tastatur → CPC-Matrix (`keyboard_matrix[16]`, Zeile 9 Joystick),
+   COPY/CLR/f0–f9 belegen.
+4. **Discs:** Track-Cache statt `t_drive` im RAM (Patch oder eigene Disk-Schicht),
+   AMSDOS einblenden, DSK/EDSK von SD, `RUN"` automatisch.
+5. **Ton:** AY-3-8912 → YM2149 fast 1:1 (gleiche Chipfamilie). AY-Takt 1 MHz, YM im
+   ST 2 MHz: Ton- und Hüllkurvenperioden verdoppeln (16-Bit-Grenze beachten),
+   Rauschperiode verdoppeln (5 Bit, bei > 31 begrenzen). Mehrfach pro Frame wie beim
+   C64 (MFP Timer A).
+6. **Release:** README, CHANGELOG, Store (gemeinsamer Katalog
+   `volkerm25/sidecartridge-apps`, `tools/merge_apps.py` um die CPC-App erweitern).
+
+## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
+
+- RAM-Klippe: `commRing` ist 16-KB-ausgerichtet (siehe Abschnitt 4).
+- Flash schreiben nur mit gestopptem core 1; core 1 läuft aus dem Flash (XIP).
+- Kein Debug-Probe: `make deploy` (Release-Build mit Dev-UUID) bzw. `make upload
+  launch`, sobald der Nutzer „Booster läuft“ sagt. Keine serielle Konsole; Diagnose
+  über das Setup-Menü (`C`).
+- Hypothesen mit Messungen prüfen (hier: PC-Profil + SysTick-Messung auf dem Gerät).
+- Referenzemulator für Vergleiche: frank-cpc/Caprice32 selbst auf dem PC
+  (`tools/host`), sonst z. B. Caprice32 oder Arnold unter Linux.

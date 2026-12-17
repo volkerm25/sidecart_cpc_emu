@@ -9,11 +9,15 @@
 #include "emul.h"
 
 #include <stdint.h>
+#include <stdio.h>
 
 // inclusw in the C file to avoid multiple definitions
 #include "aconfig.h"
 #include "chandler.h"
 #include "commemul.h"
+#include "cpchost.h"
+#include "cpcmachine.h"
+#include "cpcroms.h"
 #include "constants.h"
 #include "debug.h"
 #include "devdownload.h"  // Debug-only test download, driven over SWD
@@ -21,6 +25,7 @@
 #include "display.h"
 #include "ff.h"
 #include "gconfig.h"
+#include "hardware/clocks.h"
 #include "memfunc.h"
 #include "network.h"
 #include "pico/stdlib.h"
@@ -57,6 +62,8 @@ static void cmdGet(const char *arg);
 static void cmdPutInt(const char *arg);
 static void cmdPutBool(const char *arg);
 static void cmdPutString(const char *arg);
+static void cmdCpc(const char *arg);
+static void emul_factoryReset(void);
 
 // Command table
 static const Command commands[] = {
@@ -64,6 +71,7 @@ static const Command commands[] = {
     {"h", cmdHelp},
     {"e", cmdExit},
     {"f", cmdFirmware},
+    {"c", cmdCpc},
     {"x", cmdBooster},
     {"?", cmdHelp},
     {"s", cmdSettings},
@@ -148,10 +156,13 @@ static void __not_in_flash_func(emul_pollTick)(void) {
 static bool resetDeviceAtBoot = true;
 
 static void showTitle() {
-  term_printString(
-      "\x1B"
-      "E"
-      "Microfirmware test app - " RELEASE_VERSION "\n");
+  // The running clock and voltage, so it is obvious which build is on the
+  // device while the clock is being qualified.
+  char title[TERM_SCREEN_SIZE_X + 8];
+  snprintf(title, sizeof(title), "\x1B" "E" "CPC test - %s - %lu MHz %s\n",
+           RELEASE_VERSION, (unsigned long)(clock_get_hz(clk_sys) / 1000000),
+           VOLTAGE_VALUES[RP2040_VOLTAGE]);
+  term_printString(title);
 }
 
 // What the ST told this RP at its boot: its hello, then its machine (the _MCH
@@ -208,10 +219,14 @@ static void menu(void) {
   showTitle();
   term_printString("\n");
   term_printString("[S]ettings     | [F]irmware launch\n");
-  term_printString("[E]xit desktop | [X] Back to Booster\n\n");
+  term_printString("[E]xit desktop | [X] Back to Booster\n");
+  term_printString("[C]PC status\n\n");
   atariLine(atariLineShown, sizeof(atariLineShown));
   term_printString(atariLineShown);
   term_printString("\n");
+  char romLine[TERM_SCREEN_SIZE_X + 2];
+  snprintf(romLine, sizeof(romLine), "CPC ROMs: %s\n", cpcroms_status());
+  term_printString(romLine);
 
   // Display network information
   term_printNetworkInfo();
@@ -224,6 +239,61 @@ static void menu(void) {
 
 // Command handlers
 void cmdMenu(const char *arg) { menu(); }
+
+// The CPC speed test: raw speed of the emulator core on core 1, and its
+// text screen, to show that it booted. Enter 'c' again to refresh, 'm' for
+// the menu.
+void cmdCpc(const char *arg) {
+  (void)arg;
+  menuScreenActive = false;
+  CpcHostStats st;
+  cpchost_getStats(&st);
+  char line[TERM_SCREEN_SIZE_X + 8];
+  showTitle();
+  if (!st.running) {
+    snprintf(line, sizeof(line), "CPC core not running: %s\n",
+             cpcroms_status());
+    term_printString(line);
+    return;
+  }
+  // fps x10 over the last window of CPCHOST_WINDOW_FRAMES frames.
+  uint32_t fps10 = st.lastWindowUs
+                       ? (uint32_t)(CPCHOST_WINDOW_FRAMES * 10000000ULL /
+                                    st.lastWindowUs)
+                       : 0;
+  snprintf(line, sizeof(line), "%s, OS in %s, F%lu, MODE %u\n",
+           cpcroms_status(), st.osInRam ? "RAM" : "flash",
+           (unsigned long)st.frames, st.mode);
+  term_printString(line);
+  snprintf(line, sizeof(line), "PC %04X SP %04X AF %04X HL %04X IM%u\n",
+           st.regs.pc, st.regs.sp, st.regs.af, st.regs.hl, st.regs.im);
+  term_printString(line);
+  // Core 1's load: emulating time per frame against the 19,968 us a CPC
+  // frame may take, on average over the window and for the longest frame.
+  uint32_t busyPerFrame = st.busyWindowUs / CPCHOST_WINDOW_FRAMES;
+  snprintf(line, sizeof(line), "fps %lu.%lu  load %lu%%  worst %lu%%\n",
+           (unsigned long)(fps10 / 10), (unsigned long)(fps10 % 10),
+           (unsigned long)(busyPerFrame * 100 / CPCHOST_FRAME_US),
+           (unsigned long)(st.worstFrameUs * 100 / CPCHOST_FRAME_US));
+  term_printString(line);
+  snprintf(line, sizeof(line), "busy %lu us/frame (worst %lu)\n",
+           (unsigned long)busyPerFrame, (unsigned long)st.worstFrameUs);
+  term_printString(line);
+  snprintf(line, sizeof(line), "CRTC %lu us/frame, rest %lu\n",
+           (unsigned long)(st.crtcWindowUs / CPCHOST_WINDOW_FRAMES),
+           (unsigned long)((st.busyWindowUs - st.crtcWindowUs) /
+                           CPCHOST_WINDOW_FRAMES));
+  term_printString(line);
+  // The upper part of the CPC's MODE 1 text screen.
+  for (int row = 0; row < 12; row++) {
+    char text[41];
+    cpcmachine_getTextRow(row, text);
+    text[39] = '\0';  // keep the terminal from wrapping
+    snprintf(line, sizeof(line), "%s\n", text);
+    term_printString(line);
+  }
+  term_printString("[C] refresh  [M] menu\n");
+}
 
 void cmdHelp(const char *arg) {
   menuScreenActive = false;
@@ -284,13 +354,22 @@ void cmdPrint(const char *arg) {
   term_cmdPrint(arg);
 }
 
+// SELECT held 10 s: erase the global settings and restart. Core 1 must not
+// run from flash while the settings sector is erased.
+static void emul_factoryReset(void) {
+  cpchost_stop();
+  reset_deviceAndEraseFlash();
+}
+
 void cmdSave(const char *arg) {
   menuScreenActive = false;
+  cpchost_stop();  // flash write: core 1 must not run from flash
   term_cmdSave(arg);
 }
 
 void cmdErase(const char *arg) {
   menuScreenActive = false;
+  cpchost_stop();  // flash write: core 1 must not run from flash
   term_cmdErase(arg);
 }
 
@@ -502,7 +581,7 @@ void emul_start() {
   // and the RP restarts into Booster, which then clears every app's settings.
   select_configure();
   select_setResetCallback(reset_device);
-  select_setLongResetCallback(reset_deviceAndEraseFlash);
+  select_setLongResetCallback(emul_factoryReset);
 
   // 5. Init the sd card
   // Most of the apps or microfirmwares will need to read and write files
@@ -554,6 +633,11 @@ void emul_start() {
   SettingsConfigEntry *wifiMode =
       settings_find_entry(gconfig_getContext(), PARAM_WIFI_MODE);
   wifi_mode_t wifiModeValue = WIFI_MODE_STA;
+#if defined(CPC_NO_WIFI) && (CPC_NO_WIFI != 0)
+  // The CPC emulator leaves Wi-Fi off: no RAM for lwIP's buffers, and no
+  // network traffic competing with the emulator for the flash cache.
+  wifiMode = NULL;
+#endif
   if (wifiMode == NULL) {
     DPRINTF("No WiFi mode found in the settings. No initializing.\n");
   } else {
@@ -595,6 +679,11 @@ void emul_start() {
       DPRINTF("WiFi mode is AP. No initializing.\n");
     }
   }
+
+  // Start the CPC core on core 1, if the SD card or the flash has its
+  // ROMs. Before the menu, which shows what the ROM loader found (and
+  // cpcroms_status why it did not start).
+  (void)cpchost_start();
 
   // 7. Now complete the terminal emulator initialization
   // The terminal emulator is used to interact with the user to configure the
@@ -681,6 +770,8 @@ void emul_start() {
     // Reset the device
     reset_device();
   } else {
+    // Core 1 must not run from flash during the write, nor survive the jump.
+    cpchost_stop();
     // Before jumping to the booster app, let's clean the settings
     // Set emulation mode to 255 (setup menu)
     settings_put_integer(aconfig_getContext(), ACONFIG_PARAM_MODE,

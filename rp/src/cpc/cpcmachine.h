@@ -1,0 +1,71 @@
+/**
+ * File: cpcmachine.h
+ * Description: The Amstrad CPC 664 around the Caprice32 core (frank-cpc,
+ * third_party/frank-cpc/src/cap32): RAM, ROMs, the frame loop, and what
+ * the host reads back. Replaces frank-cpc's cpc_adapter.cpp, which keeps
+ * everything in PSRAM and drives frank-sdk's video and sound.
+ * License: GPL v3
+ *
+ * Builds for the RP2040 and, unchanged, for the PC (tools/host).
+ */
+
+#ifndef CPCMACHINE_H
+#define CPCMACHINE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// The ROMs the machine maps. os and basic are 16 KB each, amsdos 16 KB or
+// NULL (no disc ROM: the 664 then starts without AMSDOS).
+typedef struct {
+  const uint8_t *os;      // lower ROM, &0000-&3FFF
+  const uint8_t *basic;   // upper ROM 0, &C000-&FFFF
+  const uint8_t *amsdos;  // upper ROM 7, or NULL
+} CpcMachineRoms;
+
+// The CPC's 64 KB of RAM. Before cpcmachine_init it is free for other use
+// (the ROM loader reads files through it).
+uint8_t *cpcmachine_ram(void);
+
+// Cold-start a CPC 664 with 64 KB RAM.
+void cpcmachine_init(const CpcMachineRoms *roms);
+
+// Emulate one frame (until the core reports a complete frame).
+void cpcmachine_frame(void);
+
+// Called for every visible scanline the core completes, with 320 pixels
+// (hardware colour numbers 0..31, as the CRTC rendered them). NULL: the
+// lines are not taken anywhere.
+typedef void (*CpcMachineLineHook)(int line, const uint8_t *pixels);
+void cpcmachine_setLineHook(CpcMachineLineHook hook);
+
+// A byte of the address space as the Z80 reads it now.
+uint8_t cpcmachine_peek(uint16_t addr);
+
+// The Z80's registers, for diagnosis.
+typedef struct {
+  uint16_t pc, sp, af, bc, de, hl, ix, iy;
+  uint8_t iff1, im, halt;
+} CpcMachineRegs;
+void cpcmachine_getRegs(CpcMachineRegs *regs);
+
+// The screen mode (0..2) and the start of the screen (CRTC R12/R13) as an
+// address.
+uint8_t cpcmachine_screenMode(void);
+uint16_t cpcmachine_screenStart(void);
+
+// Row row (0..24) of a MODE 1 text screen as ASCII, 40 characters plus
+// terminator, recognised with the character set in the lower ROM. Cells
+// that match no character come out as '#' (or ' ' when empty), inverse
+// characters as '_'.
+void cpcmachine_getTextRow(int row, char *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // CPCMACHINE_H

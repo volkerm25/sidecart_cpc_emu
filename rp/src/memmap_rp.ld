@@ -25,6 +25,11 @@ MEMORY
 {
     FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 1024k  /* The first 1024kb available */
     ROM_TEMP(rw) : ORIGIN = 0x10100000, LENGTH = 128k /* Store the 128KB ROM loaded here */
+    /* The CPC's ROMs (cpc/cpcroms.c), copied from the SD card: OS, BASIC
+       and AMSDOS (16 KB each), then a 4 KB descriptor sector. The top
+       52 KB of ROM_TEMP, whose image for the ST must end below it (see the
+       ASSERT after .rom_temp). */
+    CPCROMS_FLASH(r) : ORIGIN = 0x10113000, LENGTH = 52k
 
 /* This is the default flash space for the app if you don't need room to store data */
 /*    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 1152k  The first 1152kb available */
@@ -38,6 +43,8 @@ MEMORY
     GLOBAL_CONFIG_FLASH(r): ORIGIN = 0x101FF000, LENGTH = 4K /* At the top 4KB of the Flash we have the global lookup information */
     /* The booster code must be allocated from 0x10120000 to 0x101DFFFF */
 }
+
+__cpcroms_flash_start = ORIGIN(CPCROMS_FLASH);
 
 ENTRY(_entry_point)
 
@@ -78,7 +85,14 @@ SECTIONS
         /* bit of a hack right now to exclude all floating point and time critical (e.g. memset, memcpy) code from
          * FLASH ... we will include any thing excluded here in .data below by default */
         *(.init)
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .text*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:*crtc.cpp.o) .text*)
+        /* The CPC core (frank-cpc) marks its Z80, CRTC, PSG and I/O code
+           .time_critical for the RP2350's 520 KB of SRAM. At -O3 the Z80
+           alone is about 100 KB, more than this RAM has left, so that code
+           runs from flash here. The CRTC (about 5 KB with the rest of
+           crtc.cpp, excluded above) runs once a microsecond of CPC time
+           and goes to RAM below, with the core's data. */
+        *(.time_critical.z80 .time_critical.cap32 .time_critical.psg)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -259,6 +273,8 @@ SECTIONS
         KEEP(*(.rom_temp))
         _rom_temp_end = .;
     } > ROM_TEMP
+    ASSERT(_rom_temp_end <= ORIGIN(CPCROMS_FLASH),
+           "The ST image in ROM_TEMP runs into CPCROMS_FLASH")
 
    .booster_app_flash :
     {

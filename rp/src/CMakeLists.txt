@@ -111,6 +111,17 @@ add_subdirectory(u8g2)
 add_subdirectory(${FATFS_SDK_PATH}/src build)
   
 # Tell CMake where to find the executable source file
+# System clock and core voltage, overridable from the environment of
+# build.sh: RP_CLOCK_KHZ=250000 RP_VOLTAGE=VREG_VOLTAGE_1_15 ./build.sh ...
+if(DEFINED ENV{RP_CLOCK_KHZ} AND NOT "$ENV{RP_CLOCK_KHZ}" STREQUAL "")
+    add_compile_definitions(RP2040_CLOCK_FREQ_KHZ=$ENV{RP_CLOCK_KHZ})
+    message(STATUS "System clock override: $ENV{RP_CLOCK_KHZ} kHz")
+endif()
+if(DEFINED ENV{RP_VOLTAGE} AND NOT "$ENV{RP_VOLTAGE}" STREQUAL "")
+    add_compile_definitions(RP2040_VOLTAGE=$ENV{RP_VOLTAGE})
+    message(STATUS "Core voltage override: $ENV{RP_VOLTAGE}")
+endif()
+
 add_executable(${PROJECT_NAME} 
         main.c
 )
@@ -143,6 +154,50 @@ target_sources(${PROJECT_NAME} PRIVATE
 
 # Create map/bin/hex/uf2 files
 pico_add_extra_outputs(${PROJECT_NAME})
+
+# CPC emulator core: frank-cpc's Caprice32 (third_party/frank-cpc, never
+# edited in place) plus the machine and host layer in cpc/. Built from the
+# core: the Z80, the CRTC and Gate Array, the PSG's registers, the FDC and
+# the tape (z80.cpp calls into both), and asic.cpp (CPC Plus, referenced by
+# the CRTC). Not built: frank-cpc's cpc_adapter.cpp (PSRAM and frank-sdk's
+# video and sound, replaced by cpc/cpcmachine.cpp), its frank/ platform
+# layer, IPF (capsimg), cartridges and the Dandanator.
+set(FRANK_CPC_SRC ${CMAKE_CURRENT_LIST_DIR}/../../third_party/frank-cpc/src)
+set(CPC_CORE_SOURCES
+    ${FRANK_CPC_SRC}/cap32/z80.cpp
+    ${FRANK_CPC_SRC}/cap32/cap32.cpp
+    ${FRANK_CPC_SRC}/cap32/crtc.cpp
+    ${FRANK_CPC_SRC}/cap32/psg.cpp
+    ${FRANK_CPC_SRC}/cap32/fdc.cpp
+    ${FRANK_CPC_SRC}/cap32/disk.cpp
+    ${FRANK_CPC_SRC}/cap32/tape.cpp
+    ${FRANK_CPC_SRC}/cap32/asic.cpp)
+set(CPC_MACHINE_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmachine.cpp)
+target_sources(${PROJECT_NAME} PRIVATE ${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES}
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpchost.c
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcroms.c)
+# The core's headers come first for these, so they do not collide with the
+# template's; cpc/shim stands in for frank-cpc headers that need PSRAM.
+set_source_files_properties(${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES} PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/cpc/shim;${CMAKE_CURRENT_LIST_DIR}/cpc;${FRANK_CPC_SRC}/cap32;${FRANK_CPC_SRC}")
+# Third-party code: its warnings are not ours to fix. -O3 as frank-cpc
+# builds its hot files.
+set_source_files_properties(${CPC_CORE_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "-w;-O3;-fno-strict-aliasing")
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/cpc)
+add_compile_definitions(LSB_FIRST=1)
+# The emulator runs without Wi-Fi (see lwipopts.h and emul.c).
+add_compile_definitions(CPC_NO_WIFI=1)
+# CPC_ROMS_IN_RAM=1 in the environment of build.sh serves the lower ROM
+# from RAM instead of flash (16 KB, see cpc/cpcroms.c).
+if(DEFINED ENV{CPC_ROMS_IN_RAM} AND "$ENV{CPC_ROMS_IN_RAM}" STREQUAL "1")
+    add_compile_definitions(CPC_ROMS_IN_RAM=1)
+    message(STATUS "CPC lower ROM in RAM")
+endif()
+# Measurement: z80.cpp's calls of crtc_cycle(int) go through cpchost.c,
+# which counts the time spent in the CRTC.
+target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z10crtc_cyclei")
 
 # Link libraries required for the project
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -322,10 +377,13 @@ add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
 # with the setup menu: 1,696 bytes at the deepest. PICO_HEAP_SIZE is the heap
 # the link guarantees: a build whose static data leaves less fails to link.
 # Measured: 13.1 KB of heap at the peak after boot and the menu commands.
+# The CPC emulator gives 8 KB of it to the CRTC's code in RAM: 24 KB, still
+# nearly twice the measured peak (Wi-Fi stays off).
+set(CPC_HEAP_SIZE 0x6000)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_USE_STACK_GUARDS=1
-    PICO_HEAP_SIZE=0x8000)
+    PICO_HEAP_SIZE=${CPC_HEAP_SIZE})
 
 # HTTP only, or HTTP and HTTPS downloads (see APP_DOWNLOAD_HTTPS above)
 add_definitions(-DAPP_DOWNLOAD_HTTPS=${APP_DOWNLOAD_HTTPS})

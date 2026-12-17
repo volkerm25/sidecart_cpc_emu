@@ -4,6 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 See also: `programming.md` (full shared-region table and budget rules), `README.md` (high-level region/userfw overview), `AGENTS.md` (host setup, copy-pasteable commands, and a symptom → fix table).
 
+## This project: Amstrad CPC 664 emulator (sidecart_cpc_emu)
+
+This repository started from `md-microfirmware-template` (remote `template`, merge upstream updates from `template/main`). It turns the template into an **Amstrad CPC 664 emulator**: the core (Caprice32 from frank-cpc, git submodule `third_party/frank-cpc`, never edited in place; only `src/cap32/` is built) runs on core 1 of the RP2040; the Atari ST (plain ST, no STE features) will only display the picture, play the sound through the YM2149 (the CPC's AY-3-8912 is the same chip family) and supply joystick and keyboard. The predecessor projects `../sidecart_c64_emu` and `../sidecart_800xl_emu` solved the same problems for the C64 and the Atari 800XL; take their files as templates.
+
+- Architecture, measurements, the phase plan and the next step (an own line-based CRTC, because Caprice32's per-microsecond CRTC costs 23.7 ms of a 20 ms frame on the RP2040): `docs/ARCHITEKTUR.md` (German). Unlike the template's local backlog (`docs/epics/`, gitignored), design documents directly under `docs/` are tracked and may be referenced.
+- Own code: `rp/src/cpc/` (`cpcmachine.cpp` replaces frank-cpc's `cpc_adapter.cpp`: the core's globals, RAM = the core's `ram_shadow`, stubs; `cpchost.c` core 1, pacing, measurement incl. the CRTC's share via `-Wl,--wrap=_Z10crtc_cyclei`; `cpcroms.c` ROMs from the SD card folder `/cpc/roms` into flash). Amstrad ROMs are never part of the repo or the firmware.
+- `rp/src/memmap_rp.ld` keeps the core's `.time_critical.z80/.cap32/.psg` code in flash (the Z80 alone is ~104 KB at -O3) and puts `crtc.cpp` in RAM.
+- Host test without hardware: `tools/host/build.sh && tools/host/build/cpctest sdcard/cpc/roms/cpc664.rom 150 out.ppm` builds the same core with `cpcmachine.cpp` for the PC, prints speed, Z80 state and the recognised text screen, writes the last frame.
+- Project agents in `.claude/agents/`: `cpc-expert` (CPC hardware, Caprice32/frank-cpc), `sidecartridge-md-expert` (this template, protocol, PIO/DMA), `atari-st-expert` (68000, ST hardware), `static-analysis-expert` (static analysis and optimisation of the C/C++ code).
+- Local toolchain on the main dev machine: `PICO_TOOLCHAIN_PATH=$HOME/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin`, `stcmd` in `~/.local/bin`. Dev build: `make build`, then `make upload launch` once the user says the Booster is running (`make deploy` does both). Diagnosis on the device: setup menu command `C` (fps, load, CRTC share, Z80 state, text screen). No debug probe, no serial console.
+- Working rules: commit only after a test on the device; commit messages in English without AI attribution; tags only locally, the user pushes; revert a date-only change in `rp/src/include/target_firmware.h` before committing; never commit ROMs, disc images or photos.
+- The rest of this file is the template's guidance and still applies.
+
 ## What this repo is
 
 Template for a **Sidecartridge Multi-device microfirmware app** targeting Atari ST / STE / MegaST(E). Each "app" is a UF2 image that runs on a Raspberry Pi Pico (RP2040) plugged into the Multi-device cartridge slot, emulating a ROM cartridge for the Atari while also handling networking, SD card I/O, and config. Public build/usage docs are at <https://docs.sidecartridge.com/sidecartridge-multidevice/programming/>.
