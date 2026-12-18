@@ -221,10 +221,13 @@ static char atariLineShown[TERM_SCREEN_SIZE_X] = {0};
 static void menu(void) {
   menuScreenActive = true;
   showTitle();
+  // As many rows as the template's menu: the page has 24, and a menu that
+  // scrolls moves the SSID, SELECT and SD card lines away from the rows
+  // term_refreshMenuLiveInfo rewrites. A line of all 40 columns takes two
+  // rows (the cursor wraps, then the newline).
   term_printString("\n");
-  term_printString("[S]ettings     | [F]irmware launch\n");
+  term_printString("[S]ettings | [F]irmware | [C]PC status\n");
   term_printString("[E]xit desktop | [X] Back to Booster\n");
-  term_printString("[C]PC status\n\n");
   atariLine(atariLineShown, sizeof(atariLineShown));
   term_printString(atariLineShown);
   term_printString("\n");
