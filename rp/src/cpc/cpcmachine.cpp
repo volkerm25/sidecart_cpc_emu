@@ -20,7 +20,6 @@
 #include <cstring>
 
 #include "cap32.h"
-#include "crtc.h"
 #include "disk.h"
 #include "z80.h"
 
@@ -56,8 +55,7 @@ byte keyboard_matrix[16];
 t_drive *driveA_p = nullptr;
 t_drive *driveB_p = nullptr;
 
-dword dwXScale = 1;
-int fb_y_start = 21;  // first scanline that counts as visible line 0
+int fb_y_start = 21;  // asic.cpp (CPC Plus sprites) refers to it
 
 // The PSG's sample buffer. Synthesis is off (CPC.snd_enabled = 0): the AY's
 // registers go to the ST's YM2149 instead. The pointers must still be valid.
@@ -69,26 +67,9 @@ byte *pbSndBufferEnd = sndBuffer + sizeof(sndBuffer);
 byte *scanline_render_target = nullptr;
 int scanline_render_stride = 320;
 
-// The CRTC renders one line at a time into this buffer (8 bits a pixel,
-// hardware colour numbers); scanline_complete hands it on.
-static byte scanlineBuf[CPC_SCR_WIDTH] __attribute__((aligned(4)));
-static CpcMachineLineHook lineHook = nullptr;
-
-// Lines the host sees: 200 from fb_y_start (the CPC's picture without
-// most of its border).
-#define VISIBLE_LINES 200
-
 // ---------------------------------------------------------------------------
 // Hooks the core calls
 // ---------------------------------------------------------------------------
-
-extern int crtc_active_display_offset;  // crtc.cpp
-
-void scanline_complete(int scrln) {
-  int line = scrln - fb_y_start;
-  if ((unsigned)line >= VISIBLE_LINES || lineHook == nullptr) return;
-  lineHook(line, scanlineBuf + crtc_active_display_offset);
-}
 
 extern "C" {
 
@@ -167,15 +148,6 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
   CPC.max_tracksize = 6144;
   CPC.limit_speed = 1;
 
-  // One line buffer, reused for every line.
-  CPC.scr_bps = CPC_SCR_WIDTH;
-  CPC.scr_line_offs = 0;
-  CPC.scr_base = scanlineBuf;
-  CPC.scr_pos = scanlineBuf;
-  CPC.scr_line_complete = scanline_complete;
-  CPC.dwYScale = 1;
-  crtc_fb_y_start = fb_y_start;
-
   pbRAM = ram_shadow;
   // The core never writes through ROM pointers (writes go to the RAM
   // underneath), so the const ROMs in flash can stand behind them.
@@ -193,13 +165,9 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
 }
 
 void cpcmachine_frame(void) {
-  CPC.scr_base = scanlineBuf;
-  CPC.scr_pos = scanlineBuf;
   while (z80_execute() != EC_FRAME_COMPLETE) {
   }
 }
-
-void cpcmachine_setLineHook(CpcMachineLineHook hook) { lineHook = hook; }
 
 uint8_t cpcmachine_peek(uint16_t addr) { return z80_read_mem(addr); }
 

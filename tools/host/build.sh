@@ -1,6 +1,8 @@
 #!/bin/bash
-# Builds tools/host/cpctest: the CPC core (frank-cpc's Caprice32, never
-# edited) with rp/src/cpc/cpcmachine.cpp for the PC.
+# Builds two programs that run the CPC core (frank-cpc's Caprice32, never
+# edited) with rp/src/cpc/cpcmachine.cpp on the PC:
+#   cpctest      with the firmware's line-based CRTC (rp/src/cpc/cpccrtc.cpp)
+#   cpctest_ref  with Caprice32's own CRTC (crtc.cpp), the reference
 set -Eeo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -12,6 +14,14 @@ FLAGS=(-std=c++17 -O2 -DLSB_FIRST=1 -I"$ROOT/rp/src/cpc/shim" -I"$ROOT/rp/src/cp
 for f in z80 cap32 crtc psg fdc disk asic tape; do
   g++ "${FLAGS[@]}" -w -c "$CORE/cap32/$f.cpp" -o "$OUT/$f.o"
 done
-g++ "${FLAGS[@]}" -Wall -c "$ROOT/rp/src/cpc/cpcmachine.cpp" -o "$OUT/cpcmachine.o"
-g++ "${FLAGS[@]}" -Wall "$HERE/cpctest.cpp" "$OUT"/*.o -o "$OUT/cpctest"
-echo "built $OUT/cpctest"
+for f in cpcmachine cpccrtc; do
+  g++ "${FLAGS[@]}" -Wall -c "$ROOT/rp/src/cpc/$f.cpp" -o "$OUT/$f.o"
+done
+g++ "${FLAGS[@]}" -Wall -c "$HERE/refglue.cpp" -o "$OUT/refglue.o"
+COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine}.o)
+WRAP=-Wl,--wrap=_Z10crtc_cyclei
+g++ "${FLAGS[@]}" -Wall "$HERE/cpctest.cpp" "${COMMON[@]}" "$OUT/cpccrtc.o" \
+    $WRAP -o "$OUT/cpctest"
+g++ "${FLAGS[@]}" -Wall -DCPCTEST_REF "$HERE/cpctest.cpp" "${COMMON[@]}" \
+    "$OUT/crtc.o" "$OUT/refglue.o" $WRAP -o "$OUT/cpctest_ref"
+echo "built $OUT/cpctest and $OUT/cpctest_ref"

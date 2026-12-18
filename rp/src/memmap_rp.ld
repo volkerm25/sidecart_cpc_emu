@@ -85,13 +85,13 @@ SECTIONS
         /* bit of a hack right now to exclude all floating point and time critical (e.g. memset, memcpy) code from
          * FLASH ... we will include any thing excluded here in .data below by default */
         *(.init)
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:*crtc.cpp.o) .text*)
-        /* The CPC core (frank-cpc) marks its Z80, CRTC, PSG and I/O code
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .text*)
+        /* The CPC core (frank-cpc) marks its Z80, PSG and I/O code
            .time_critical for the RP2350's 520 KB of SRAM. At -O3 the Z80
            alone is about 100 KB, more than this RAM has left, so that code
-           runs from flash here. The CRTC (about 5 KB with the rest of
-           crtc.cpp, excluded above) runs once a microsecond of CPC time
-           and goes to RAM below, with the core's data. */
+           runs from flash here. The line-based CRTC (cpc/cpccrtc.cpp,
+           .time_critical.cpccrtc) runs after every Z80 instruction and
+           goes to RAM below. */
         *(.time_critical.z80 .time_critical.cap32 .time_critical.psg)
         *(.fini)
         /* Pull all c'tors into .text */

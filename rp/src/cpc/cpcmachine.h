@@ -37,12 +37,6 @@ void cpcmachine_init(const CpcMachineRoms *roms);
 // Emulate one frame (until the core reports a complete frame).
 void cpcmachine_frame(void);
 
-// Called for every visible scanline the core completes, with 320 pixels
-// (hardware colour numbers 0..31, as the CRTC rendered them). NULL: the
-// lines are not taken anywhere.
-typedef void (*CpcMachineLineHook)(int line, const uint8_t *pixels);
-void cpcmachine_setLineHook(CpcMachineLineHook hook);
-
 // A byte of the address space as the Z80 reads it now.
 uint8_t cpcmachine_peek(uint16_t addr);
 
