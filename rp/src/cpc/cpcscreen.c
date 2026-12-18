@@ -286,7 +286,7 @@ void cpcscreen_init(void) {
   // the low byte of the fourth word, turns tone and noise off) until the
   // AY translation fills them.
   volatile uint16_t *ym = CPCWINDOW_WORDS(CPCWINDOW_YM_OFFSET);
-  for (unsigned i = 0; i < 6; i++) ym[i] = (i == 3) ? 0x003F : 0;
+  for (unsigned i = 0; i < 8; i++) ym[i] = (i == 3) ? 0x003F : 0;
 }
 
 // ---------------------------------------------------------------------------

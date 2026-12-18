@@ -40,6 +40,10 @@ extern "C" {
 // after chandler_init().
 void cpcinput_init(void);
 
+// Core 0: let a key that cpckeymap held back reach the CPC when its time
+// has come. Call from the main loop.
+void cpcinput_poll(void);
+
 // Core 0: the next key pressed (its ST scancode), oldest first. False
 // when none is waiting.
 bool cpcinput_nextKey(uint8_t *scancode);

@@ -174,6 +174,7 @@ static const KeyMap stToCpc[ST_SCANCODES] = {
 
 static uint8_t previousKeys[16];
 static uint8_t lastKey;  // scancode of the mapped key pressed last, 0 none
+static bool cpcShiftSent;  // the CPC's SHIFT in the last matrix
 
 static bool keyDown(const uint8_t *keys, unsigned scancode) {
   return (keys[scancode >> 3] & (1u << (scancode & 7u))) != 0;
@@ -186,18 +187,21 @@ static void press(uint8_t *matrix, uint8_t key) {
   matrix[key >> 3] &= (uint8_t)~(1u << (key & 7u));
 }
 
-void cpckeymap_apply(const uint8_t stKeys[16],
+bool cpckeymap_apply(const uint8_t stKeys[16],
                      uint8_t matrix[CPCKEYMAP_LINES]) {
   bool stShift = keyDown(stKeys, ST_LSHIFT) || keyDown(stKeys, ST_RSHIFT);
   bool ctrl = keyDown(stKeys, ST_CTRL);
   memset(matrix, 0xFF, CPCKEYMAP_LINES);
 
   if (lastKey != 0 && !keyDown(stKeys, lastKey)) lastKey = 0;
+  bool lastKeyNew = false;
   for (unsigned scancode = 1; scancode < ST_SCANCODES; scancode++) {
     const KeyMap *map = &stToCpc[scancode];
     if (map->plain == 0 || !keyDown(stKeys, scancode)) continue;
-    if (!keyDown(previousKeys, scancode)) lastKey = (uint8_t)scancode;
-    press(matrix, (stShift && !ctrl) ? map->shifted : map->plain);
+    if (!keyDown(previousKeys, scancode)) {
+      lastKey = (uint8_t)scancode;
+      lastKeyNew = true;
+    }
   }
 
   // The CPC's SHIFT: what the key pressed last asks for, else the ST's.
@@ -206,8 +210,17 @@ void cpckeymap_apply(const uint8_t stKeys[16],
     cpcShift = (stShift ? stToCpc[lastKey].shifted
                         : stToCpc[lastKey].plain) & SHIFTED;
   }
+  // A new key that releases the CPC's SHIFT waits a scan (see the header).
+  bool holdBack = lastKeyNew && cpcShiftSent && !cpcShift;
+  for (unsigned scancode = 1; scancode < ST_SCANCODES; scancode++) {
+    const KeyMap *map = &stToCpc[scancode];
+    if (map->plain == 0 || !keyDown(stKeys, scancode)) continue;
+    if (holdBack && scancode == lastKey) continue;
+    press(matrix, (stShift && !ctrl) ? map->shifted : map->plain);
+  }
   if (cpcShift) press(matrix, CPC_SHIFT);
   if (ctrl) press(matrix, CPC_CONTROL);
+  cpcShiftSent = cpcShift;
 
   // The joystick port: the IKBD's bits 0-3 (up, down, left, right) are the
   // matrix's; fire also comes as a mouse button (scancode bit 0).
@@ -216,7 +229,9 @@ void cpckeymap_apply(const uint8_t stKeys[16],
   if ((joy & 0x80u) || (stKeys[0] & 0x01u)) joyBits |= JOY_FIRE1;
   matrix[JOY_LINE] &= (uint8_t)~joyBits;
 
+  // A key held back is not new at the next call: it goes in then.
   memcpy(previousKeys, stKeys, sizeof(previousKeys));
+  return holdBack;
 }
 
 // The CPC's symbols, as on its keyboard.

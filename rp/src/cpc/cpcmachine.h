@@ -45,6 +45,11 @@ void cpcmachine_frame(void);
 // that is down. Any core; each line is one byte.
 void cpcmachine_setKeys(const uint8_t matrix[10]);
 
+// The AY's registers 0..13 as the CPC last wrote them. True when it has
+// written register 13 (the envelope shape, which restarts the envelope)
+// since the last call. Core 1, between frames.
+bool cpcmachine_getAy(uint8_t regs[14]);
+
 // A byte of the address space as the Z80 reads it now.
 uint8_t cpcmachine_peek(uint16_t addr);
 

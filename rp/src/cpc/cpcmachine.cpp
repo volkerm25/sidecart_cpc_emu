@@ -170,6 +170,16 @@ void cpcmachine_setKeys(const uint8_t matrix[10]) {
   for (int i = 0; i < 10; i++) lines[i] = matrix[i];
 }
 
+// psg.cpp sets FirstPeriod when register 13 is written. Its synthesiser,
+// the only other code that touches the flag, does not run here
+// (CPC.snd_enabled = 0), so the flag says whether it was written.
+bool cpcmachine_getAy(uint8_t regs[14]) {
+  std::memcpy(regs, PSG.RegisterAY.Index, 14);
+  bool written = PSG.FirstPeriod;
+  PSG.FirstPeriod = false;
+  return written;
+}
+
 uint8_t cpcmachine_peek(uint16_t addr) { return z80_read_mem(addr); }
 
 void cpcmachine_getRegs(CpcMachineRegs *regs) {

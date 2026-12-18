@@ -3,7 +3,8 @@
  * Description: Runs the CPC 664 (cpcmachine + the Caprice32 core) on the PC,
  * without hardware: prints the speed, the raster's timing (interrupts and
  * frames, in CPC microseconds), the Z80's state and the text screen, and
- * writes the last frame as a PPM picture: cpctest the ST screen that
+ * writes the last frame as a PPM picture (and cpctest the YM2149 registers
+ * cpcsound.c publishes): cpctest the ST screen that
  * cpcscreen.c leaves in the cartridge window, decoded (640x200, a low
  * resolution pixel twice), cpctest_ref Caprice32's own rendering (320x200,
  * half the CPC's horizontal resolution).
@@ -11,7 +12,7 @@
  *
  *   cpctest <cpc664.rom> [frames] [out.ppm] [amsdos.rom|-] [text|-] [disc]
  *
- * text is typed from frame 100 on, one key every 6 frames, as a German ST
+ * text is typed from frame 100 on, one key every 9 frames (SHIFT first), as a German ST
  * keyboard sends it, through the firmware's key mapping; '|' is Return.
  * disc (a DSK or EDSK image, tools/host/mkdsk.py makes one) goes into
  * drive A; with text "-" the disc is started as the file menu starts it
@@ -40,6 +41,7 @@ void refglue_init(void (*hook)(int, const uint8_t *));
 #else
 #include "cpccrtc.h"
 #include "cpcscreen.h"
+#include "cpcsound.h"
 #include "cpcwindow.h"
 uint8_t cpctest_window[0x10000];
 #endif
@@ -195,23 +197,34 @@ static bool stKey(char c, int *scancode, bool *shift) {
   return false;
 }
 
-// Called before each frame: hold each character for 3 frames, release it
-// for 3.
+// Called before each frame, 9 frames per character as a person types: SHIFT
+// alone (when the character needs it), then SHIFT and the key, then
+// nothing, 3 frames each.
 static void typeText(const char *text, int frame) {
   uint8_t st[16] = {0};
   if (text != nullptr && frame >= 100) {
-    int step = (frame - 100) / 3;
-    size_t i = (size_t)step / 2;
+    size_t i = (size_t)(frame - 100) / 9;
+    int phase = (frame - 100) % 9 / 3;
     int scancode;
     bool shift;
-    if (step % 2 == 0 && i < std::strlen(text) &&
+    if (phase < 2 && i < std::strlen(text) &&
         stKey(text[i], &scancode, &shift)) {
-      st[scancode / 8] |= (uint8_t)(1u << (scancode % 8));
+      if (phase == 1) st[scancode / 8] |= (uint8_t)(1u << (scancode % 8));
       if (shift) st[0x2A / 8] |= (uint8_t)(1u << (0x2A % 8));
     }
   }
+  // A matrix with a key held back stays for CPCKEYMAP_HOLD_MS, as
+  // cpcinput.c keeps it on the RP.
+  static int holdFrames = 0;
+  if (holdFrames > 0) {
+    holdFrames--;
+    return;
+  }
   uint8_t matrix[CPCKEYMAP_LINES];
-  cpckeymap_apply(st, matrix);
+  if (cpckeymap_apply(st, matrix)) {
+    const char *env = std::getenv("CPCTEST_HOLD_FRAMES");
+    holdFrames = env ? std::atoi(env) : CPCKEYMAP_HOLD_MS / 20 - 1;
+  }
   cpcmachine_setKeys(matrix);
 }
 
@@ -286,6 +299,9 @@ int main(int argc, char **argv) {
       typeText(text, i);
     }
     cpcmachine_frame();
+#ifndef CPCTEST_REF
+    cpcsound_frame();
+#endif
   }
   auto t1 = std::chrono::steady_clock::now();
   double us = std::chrono::duration<double, std::micro>(t1 - t0).count();
@@ -303,6 +319,13 @@ int main(int argc, char **argv) {
               r.pc, r.sp, r.af, r.bc, r.de, r.hl, r.im, r.iff1);
   std::printf("MODE %u, screen at %04X\n", cpcmachine_screenMode(),
               cpcmachine_screenStart());
+#ifndef CPCTEST_REF
+  std::printf("YM (window):");
+  for (int i = 0; i < 16; i++) {
+    std::printf(" %02X", cpctest_window[CPCWINDOW_YM_OFFSET + (i ^ 1)]);
+  }
+  std::printf("\n");
+#endif
   for (int row = 0; row < 25; row++) {
     char text[41];
     cpcmachine_getTextRow(row, text);

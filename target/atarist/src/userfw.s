@@ -49,8 +49,9 @@
 ; into the setup menu.
 ;
 ; Sound: the RP keeps YM2149 registers in the cartridge window
-; (rp/src/cpc/cpcwindow.h; silent until the CPC's AY reaches them); a
-; routine in the VBL queue writes them into the YM2149 at every VBL.
+; (rp/src/cpc/cpcsound.h: the CPC's AY, converted); a routine in the VBL
+; queue writes them into the YM2149 at every VBL, register 13 (which
+; restarts the envelope) only when the CPC has written it.
 
 	include inc/sidecart_layout.s
 	include inc/sidecart_macros.s
@@ -66,10 +67,12 @@ VIDEO_FRAME_ADDR	equ VIDEO_SCREEN_ADDR+VIDEO_SCREEN_SIZE
 VIDEO_REZ_ADDR		equ VIDEO_FRAME_ADDR+2
 VIDEO_PALETTE_ADDR	equ VIDEO_REZ_ADDR+2
 VIDEO_STAMPS_ADDR	equ VIDEO_PALETTE_ADDR+32
-; YM2149 registers 0..11, one byte each.
+; YM2149 registers 0..13, one byte each, then a byte that counts the
+; CPC's writes to register 13, and one unused.
 SOUND_YM_ADDR		equ VIDEO_STAMPS_ADDR+VIDEO_LINES*2
+SOUND_ENV_COUNT_ADDR	equ SOUND_YM_ADDR+14
 ; Word: the requests to leave the viewer.
-MENU_QUIT_ADDR		equ SOUND_YM_ADDR+12
+MENU_QUIT_ADDR		equ SOUND_YM_ADDR+16
 ; Word: the RP's boot number, never 0.
 BOOT_ID_ADDR		equ MENU_QUIT_ADDR+2
 CA_MAGIC_VALUE		equ $abcdef42		; the cartridge header's first long
@@ -226,7 +229,12 @@ userfw:
 	move.l	a0, ACIA_VECTOR.w
 	move.w	(sp)+, sr
 
-	; The YM2149 player goes into the first free VBL queue slot.
+	; The YM2149 player goes into the first free VBL queue slot. It writes
+	; the envelope shape at its first VBL (a count it has not seen).
+	lea	ym_env_seen(pc), a0
+	move.b	SOUND_ENV_COUNT_ADDR, d0
+	subq.b	#1, d0
+	move.b	d0, (a0)
 	clr.l	ST_VBL_SLOT(a4)
 	move.w	NVBLS.w, d0
 	subq.w	#1, d0
@@ -389,12 +397,16 @@ rp_restarted:
 	moveq	#0, d7
 	bra.s	.wait_back
 
-; VBL queue routine: YM2149 registers 0-10 from the cartridge window into
-; the chip. Register 7 keeps the chip's I/O port direction bits (6, 7);
-; registers 14 and 15 (floppy, printer) are not touched. Interrupts are off
-; while it selects and writes, since TOS's interrupt code selects registers
-; too (port A: floppy). TOS saves all registers around the queue.
+; VBL queue routine: YM2149 registers 0-12 from the cartridge window into
+; the chip, and register 13 when the count of the CPC's writes to it moved
+; (read before the register; the RP writes them the other way round).
+; Register 7 keeps the chip's I/O port direction bits (6, 7); registers 14
+; and 15 (floppy, printer) are not touched. Interrupts are off while it
+; selects and writes, since TOS's interrupt code selects registers too
+; (port A: floppy). TOS saves all registers around the queue. Runs from
+; the RAM copy, which holds the count it has seen.
 ym_vbl:
+	move.b	SOUND_ENV_COUNT_ADDR, d4
 	lea	SOUND_YM_ADDR, a0
 	lea	YM_SELECT.w, a1
 	moveq	#0, d0
@@ -412,10 +424,21 @@ ym_vbl:
 .write:
 	move.b	d1, 2(a1)
 	addq.b	#1, d0
-	cmp.b	#11, d0
+	cmp.b	#13, d0
 	bne.s	.reg
+	lea	ym_env_seen(pc), a2
+	cmp.b	(a2), d4
+	beq.s	.done
+	move.b	d4, (a2)
+	move.b	d0, (a1)
+	move.b	(a0), 2(a1)		; register 13, the envelope shape
+.done:
 	move.w	d2, sr
 	rts
+
+ym_env_seen:
+	dc.b	0
+	even
 
 ; Silence the YM2149: tone and noise off, volumes 0. Destroys d0-d2, a1.
 ym_silence:

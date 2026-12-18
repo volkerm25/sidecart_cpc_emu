@@ -14,6 +14,7 @@
 #include "cpcmachine.h"
 #include "cpcwindow.h"
 #include "pico/rand.h"
+#include "pico/time.h"
 #include "tprotocol.h"
 
 // Key presses waiting for the menu; one slot stays free.
@@ -26,6 +27,20 @@ static uint8_t keyQueue[KEY_QUEUE_SIZE];
 static unsigned keyQueueHead;
 static unsigned keyQueueTail;
 static bool menuMode;
+// A key cpckeymap held back: the state to map again at holdUntil.
+static bool holding;
+static uint8_t heldKeys[16];
+static absolute_time_t holdUntil;
+
+static void mapKeys(const uint8_t *keys) {
+  uint8_t matrix[CPCKEYMAP_LINES];
+  holding = cpckeymap_apply(keys, matrix);
+  if (holding) {
+    for (unsigned i = 0; i < 16; i++) heldKeys[i] = keys[i];
+    holdUntil = make_timeout_time_ms(CPCKEYMAP_HOLD_MS);
+  }
+  cpcmachine_setKeys(matrix);
+}
 
 static bool keyDown(const uint8_t *keys, unsigned scancode) {
   return (keys[scancode / 8] >> (scancode % 8)) & 1u;
@@ -62,9 +77,17 @@ void cpcinput_setMenuMode(bool on) {
     // Keys still held from the menu (RETURN) reach the CPC only once
     // pressed again.
     uint8_t none[16] = {0};
-    cpckeymap_apply(none, matrix);
+    (void)cpckeymap_apply(none, matrix);
   }
+  holding = false;
   cpcmachine_setKeys(matrix);
+}
+
+void cpcinput_poll(void) {
+  if (holding && !menuMode &&
+      absolute_time_diff_us(get_absolute_time(), holdUntil) <= 0) {
+    mapKeys(heldKeys);
+  }
 }
 
 // From chandler_loop() in core 0's main loop.
@@ -81,11 +104,7 @@ static void commandCb(TransmissionProtocol *protocol, uint16_t *payloadPtr) {
     keys[4 * i + 3] = (uint8_t)value;
   }
   queueKeyPresses(keys);
-  if (!menuMode) {
-    uint8_t matrix[CPCKEYMAP_LINES];
-    cpckeymap_apply(keys, matrix);
-    cpcmachine_setKeys(matrix);
-  }
+  if (!menuMode) mapKeys(keys);
   for (unsigned i = 0; i < 16; i++) previousKeys[i] = keys[i];
 }
 

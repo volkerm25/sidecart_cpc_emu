@@ -3,8 +3,8 @@
  * Description: Runs the CPC on core 1 (see cpchost.h): paces the core to
  * the CPC's frame rate, measures how long frames take, and hands the
  * picture's lines to core 0 (cpcscreen), pauses and resets the CPC for
- * the file menu, and types what the menu asks for after a reset. No sound
- * yet.
+ * the file menu, types what the menu asks for after a reset, and hands
+ * the AY's registers to the ST (cpcsound).
  * License: GPL v3
  */
 
@@ -19,6 +19,7 @@
 #include "cpcmachine.h"
 #include "cpcroms.h"
 #include "cpcscreen.h"
+#include "cpcsound.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/systick.h"
 #include "pico/multicore.h"
@@ -110,6 +111,7 @@ static void core1Main(void) {
     if (cpcautotype_frame(matrix)) cpcmachine_setKeys(matrix);
     uint32_t frameStartUs = time_us_32();
     cpcmachine_frame();
+    cpcsound_frame();
     endFrame(frameStartUs, &nextFrameUs, &windowStartUs, &busyUs);
   }
 }
@@ -145,6 +147,7 @@ void cpchost_setPaused(bool paused) {
   }
   // Let the converter take the lines core 1 posted before it stopped.
   while (multicore_fifo_rvalid()) tight_loop_contents();
+  if (pausedNow) cpcsound_silence();
 }
 
 void cpchost_reset(const char *type) {

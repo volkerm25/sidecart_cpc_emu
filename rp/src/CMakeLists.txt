@@ -196,7 +196,8 @@ target_sources(${PROJECT_NAME} PRIVATE ${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpckeymap.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmenu.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcroms.c
-    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcscreen.c)
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcscreen.c
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcsound.c)
 # The core's headers come first for these, so they do not collide with the
 # template's; cpc/shim stands in for frank-cpc headers that need PSRAM.
 set_source_files_properties(${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES} PROPERTIES

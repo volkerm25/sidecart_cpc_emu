@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-18, nach Phase 4. Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-18, nach Phase 5. Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -36,6 +36,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   (crtc.cpp bindet ihn ein, benutzt ihn aber nicht).
 - Disc-Laufwerke: `t_drive` hält eine ganze Diskette (~168 KB). Statt dessen ein
   Track-Cache (`cpcdisk.cpp`, Abschnitt 6c); AMSDOS ist eingeblendet.
+- Ton: die Synthese des Kerns (`psg.cpp`) läuft nicht (`CPC.snd_enabled = 0`); nur
+  seine Register werden zum ST gereicht (Abschnitt 6d).
 
 ## 3. Dateien und ROMs
 
@@ -216,6 +218,13 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   Tippen, MODE 0/1/2 (Mid-Res-Umschaltung), BORDER/INK, Programm mit RUN und ESC,
   Cursor und COPY funktionieren; 50 fps, 45 % Last. (Seit Phase 4 öffnet F10 das
   Dateimenü, Q darin verlässt den Viewer.)
+- **SHIFT-Nachlauf** (Phase 5 gefunden): Die CPC-Firmware nimmt eine neue Taste mit
+  dem SHIFT-Zustand des vorigen Scans. ST SHIFT+`,` → CPC `;` (ohne SHIFT) kam deshalb
+  als `+`. Muss eine neue Taste den CPC-SHIFT lösen, gibt `cpckeymap_apply` erst die
+  Matrix ohne SHIFT und ohne die Taste zurück (Rückgabe true), `cpcinput_poll` holt
+  die Taste nach `CPCKEYMAP_HOLD_MS` (40 ms) nach. SHIFT *drücken* zugleich mit der
+  Taste geht (ST `+` → CPC SHIFT+`;`). Der Host-Test tippt jetzt wie ein Mensch
+  (SHIFT 3 Frames vorher) und hatte den Fehler damit nachgestellt.
 
 ## 6c. Discs (Phase 4, erledigt)
 
@@ -250,6 +259,32 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   zwei Tracks, DSK und EDSK, `cat` listet. Auf dem Gerät: Menü, Autostart, Q; 50 fps,
   54 % Last.
 
+## 6d. Ton (Phase 5, erledigt)
+
+- `rp/src/cpc/cpcsound.c` (rein, auch im Host-Test): nach jedem Frame liest core 1 die
+  AY-Register 0–13 (`cpcmachine_getAy`, `PSG.RegisterAY.Index`) und schreibt sie
+  umgerechnet ins Fenster (`CPCWINDOW_YM_OFFSET`, jetzt 16 Byte: YM-Register 0–13,
+  ein Zähler, ein Füllbyte). AY 1 MHz, YM 2 MHz: Ton-, Rausch- und Hüllkurvenperiode
+  verdoppelt (0 zählt als 1), begrenzt auf 4095/31/65535. Mixer, Lautstärken
+  (Bit 4 = Hüllkurve) und Form unverändert.
+- **R13** (Hüllkurvenform) startet die Hüllkurve bei jedem Schreiben neu, also nur
+  schreiben, wenn der CPC es tat. `psg.cpp` setzt `PSG.FirstPeriod` beim Schreiben von
+  R13; sonst setzt es nur der Synthesizer zurück, der hier nicht läuft. Also: Flag am
+  Frame-Ende lesen und löschen = „R13 geschrieben“ (kein Patch, kein `--wrap`). Der
+  Zähler im Fenster steigt dann; der Viewer liest erst den Zähler, dann R13, das RP
+  schreibt in umgekehrter Reihenfolge.
+- Viewer (`userfw.s`, `ym_vbl` im VBL-Queue, läuft aus der RAM-Kopie): Register 0–12
+  bei jedem VBL (R7 behält die Port-Richtungsbits des ST), R13 nur bei neuem Zähler
+  (`ym_env_seen`, beim Start auf Zähler−1, damit die Form einmal geschrieben wird).
+- Pause (Dateimenü): `cpchost_setPaused` schreibt Mixer aus und Lautstärken 0 ins
+  Fenster; der nächste Frame stellt den Ton wieder her.
+- Grenze: einmal pro VBL (50 Hz). Mehrfach pro Frame geänderte Register (Samples über
+  die Lautstärke) fehlen; dafür bräuchte es wie beim C64 MFP Timer A.
+- Geprüft: Host `SOUND 1,284,300,15` → YM-Periode 0x238, Lautstärke 15, Mixer 0x3E;
+  `ENV 1,=10,500:SOUND 2,100,300,0,1` → Periode 1000, Form 10, Kanal B Hüllkurve,
+  Zähler 1. Auf dem Gerät: SOUND, Hardware-Hüllkurve, Spielmusik klingen gut, im Menü
+  still; Joystick geht; 50 fps, 46 % Last.
+
 ## 7. Phasenplan
 
 0. **Machbarkeit** – erledigt: Kern auf core 1, ROMs von SD in Flash, Messung im Menü
@@ -260,10 +295,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 3. **Eingabe** (Abschnitt 6b) – erledigt.
 4. **Discs** (Abschnitt 6c) – erledigt: Track-Cache, AMSDOS, DSK/EDSK von SD
    (schreibgeschützt), Dateimenü, `RUN"` automatisch. Offen: Schreiben, Laufwerk B.
-5. **Ton:** AY-3-8912 → YM2149 fast 1:1 (gleiche Chipfamilie). AY-Takt 1 MHz, YM im
-   ST 2 MHz: Ton- und Hüllkurvenperioden verdoppeln (16-Bit-Grenze beachten),
-   Rauschperiode verdoppeln (5 Bit, bei > 31 begrenzen). Mehrfach pro Frame wie beim
-   C64 (MFP Timer A).
+5. **Ton** (Abschnitt 6d) – erledigt, einmal pro VBL. Offen: mehrfach pro Frame
+   (MFP Timer A wie beim C64) für Sample-Wiedergabe.
 6. **Release:** README, CHANGELOG, Store (gemeinsamer Katalog
    `volkerm25/sidecartridge-apps`, `tools/merge_apps.py` um die CPC-App erweitern).
 

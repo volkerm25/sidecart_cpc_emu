@@ -9,7 +9,7 @@
  *   REZ          2 B  that frame's ST resolution: 0 low, 1 medium
  *   PALETTE     32 B  the 16 ST palette words for that frame
  *   STAMPS     400 B  per line: number of the frame that last changed it
- *   YM          12 B  YM2149 registers 0..11, written by the ST every VBL
+ *   YM          16 B  YM2149 registers 0..13 and a count (cpcsound.h)
  *   QUIT         2 B  counts the requests to leave the viewer
  *   BOOT_ID      2 B  a number the RP picks at each boot, never 0
  *
@@ -46,7 +46,7 @@ extern uint8_t cpctest_window[];
 #define CPCWINDOW_PALETTE_OFFSET (CPCWINDOW_REZ_OFFSET + 2)
 #define CPCWINDOW_STAMPS_OFFSET (CPCWINDOW_PALETTE_OFFSET + 32)
 #define CPCWINDOW_YM_OFFSET (CPCWINDOW_STAMPS_OFFSET + 2 * CPCWINDOW_LINES)
-#define CPCWINDOW_QUIT_OFFSET (CPCWINDOW_YM_OFFSET + 12)
+#define CPCWINDOW_QUIT_OFFSET (CPCWINDOW_YM_OFFSET + 16)
 #define CPCWINDOW_BOOT_ID_OFFSET (CPCWINDOW_QUIT_OFFSET + 2)
 #define CPCWINDOW_END_OFFSET (CPCWINDOW_BOOT_ID_OFFSET + 2)
 

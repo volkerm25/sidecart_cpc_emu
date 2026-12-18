@@ -723,6 +723,7 @@ void emul_start() {
     chandler_loop();
     // The CPC's disc drive (core 1 waits for its tracks) and file menu.
     cpcdisk_poll();
+    cpcinput_poll();
     cpcmenu_poll();
     if (chandler_consumeStBoot()) {
       // A new ST session: nothing typed before the reset carries over, and

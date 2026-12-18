@@ -46,7 +46,15 @@ extern "C" {
 // Map the ST's state, 16 bytes with one bit per scancode, onto the CPC's
 // matrix: one byte per line, a bit cleared for a key that is down (as the
 // CPC reads it). Keeps the key pressed last between calls.
-void cpckeymap_apply(const uint8_t stKeys[16],
+//
+// The CPC's firmware takes a new key with SHIFT as it was a scan earlier.
+// When a new key needs the CPC's SHIFT released while the ST's is held
+// (ST SHIFT+, for the CPC's ';'), the first matrix releases SHIFT and holds
+// the key back, and the call returns true: call again with the same state
+// once the CPC has scanned the keyboard (CPCKEYMAP_HOLD_MS later) for the
+// matrix with the key.
+#define CPCKEYMAP_HOLD_MS 40
+bool cpckeymap_apply(const uint8_t stKeys[16],
                      uint8_t matrix[CPCKEYMAP_LINES]);
 
 // Type c as on the CPC's own keyboard: matrix with its key (and SHIFT)
