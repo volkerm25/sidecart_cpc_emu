@@ -37,6 +37,10 @@ void cpcmachine_init(const CpcMachineRoms *roms);
 // Emulate one frame (until the core reports a complete frame).
 void cpcmachine_frame(void);
 
+// The keyboard matrix the CPC reads: lines 0..9, a bit cleared for a key
+// that is down. Any core; each line is one byte.
+void cpcmachine_setKeys(const uint8_t matrix[10]);
+
 // A byte of the address space as the Z80 reads it now.
 uint8_t cpcmachine_peek(uint16_t addr);
 

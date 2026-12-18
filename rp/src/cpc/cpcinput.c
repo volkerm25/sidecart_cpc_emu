@@ -10,6 +10,8 @@
 #include <stdint.h>
 
 #include "chandler.h"
+#include "cpckeymap.h"
+#include "cpcmachine.h"
 #include "cpcwindow.h"
 #include "pico/rand.h"
 #include "tprotocol.h"
@@ -41,6 +43,9 @@ static void commandCb(TransmissionProtocol *protocol, uint16_t *payloadPtr) {
     keys[4 * i + 2] = (uint8_t)(value >> 8);
     keys[4 * i + 3] = (uint8_t)value;
   }
+  uint8_t matrix[CPCKEYMAP_LINES];
+  cpckeymap_apply(keys, matrix);
+  cpcmachine_setKeys(matrix);
   if (keyDown(keys, SCANCODE_F10) && !keyDown(previousKeys, SCANCODE_F10)) {
     requestQuit();
   }

@@ -11,7 +11,8 @@
  *
  *   cpctest <cpc664.rom> [frames] [out.ppm] [amsdos.rom|-] [text]
  *
- * text is typed from frame 100 on, one key every 6 frames; '|' is Return.
+ * text is typed from frame 100 on, one key every 6 frames, as a German ST
+ * keyboard sends it, through the firmware's key mapping; '|' is Return.
  *
  * Built twice (build.sh): cpctest with the firmware's line-based CRTC,
  * cpctest_ref (CPCTEST_REF) with Caprice32's own, for comparison.
@@ -26,6 +27,7 @@
 
 #include "cap32.h"
 #include "cpcmachine.h"
+#include "cpckeymap.h"
 #include "z80.h"
 
 #ifdef CPCTEST_REF
@@ -39,7 +41,6 @@ uint8_t cpctest_window[0x10000];
 
 extern t_z80regs z80;
 extern t_VDU VDU;
-extern byte keyboard_matrix[16];
 
 // The CPC's 27 colours by hardware colour number (0-31, with duplicates).
 static const uint32_t kRgb[32] = {
@@ -142,41 +143,71 @@ static void writeStScreen(FILE *f) {
 #endif
 
 // ---------------------------------------------------------------------------
-// Typing: the CPC's keyboard matrix, line * 8 + bit, for the characters
-// the tests need. Shift is line 2, bit 5.
+// Typing: characters as a German ST keyboard sends them (scancode, SHIFT),
+// through the firmware's mapping onto the CPC's matrix (cpckeymap.c).
 // ---------------------------------------------------------------------------
 
-static int matrixKey(char c, bool *shift) {
-  static const char *kLines[10] = {
-      "", "", "\x01[|]\x01\x01\\", "^-@P;:/.", "09OILKM,",
-      "87UYHJN ", "65RTGFBV", "43EWSDCX", "12\x01Q\x01A\x01Z", ""};
+static bool stKey(char c, int *scancode, bool *shift) {
+  static const char *kRows[] = {
+      // scancode $02.., without and with SHIFT
+      "1234567890", "!\"#$%&/()=?",
+      // $10..
+      "qwertzuiop", "QWERTZUIOP",
+      // $1E..
+      "asdfghjkl", "ASDFGHJKL",
+      // $2C..
+      "yxcvbnm,.-", "YXCVBNM;:_"};
+  static const int kFirst[] = {0x02, 0x10, 0x1E, 0x2C};
   *shift = false;
-  if (c == '"') {
-    *shift = true;
-    c = '2';
+  switch (c) {
+    case ' ': *scancode = 0x39; return true;
+    case '|': *scancode = 0x1C; return true;  // Return
+    case '+': *scancode = 0x1B; return true;
+    case '*': *scancode = 0x1B; *shift = true; return true;
+    case '#': *scancode = 0x29; return true;
+    case '\'': *scancode = 0x29; *shift = true; return true;
+    case '<': *scancode = 0x60; return true;
+    case '>': *scancode = 0x60; *shift = true; return true;
+    case '@': *scancode = 0x1A; return true;   // U umlaut
+    case '[': *scancode = 0x27; return true;   // O umlaut
+    case ']': *scancode = 0x28; return true;   // A umlaut
+    case '{': *scancode = 0x27; *shift = true; return true;
+    case '}': *scancode = 0x28; *shift = true; return true;
+    case '^': *scancode = 0x2B; return true;
+    case '\\': *scancode = 0x1A; *shift = true; return true;
   }
-  for (int line = 0; line < 10; line++) {
-    for (int bit = 0; kLines[line][bit] != '\0'; bit++) {
-      if (kLines[line][bit] == c) return line * 8 + bit;
+  for (int row = 0; row < 4; row++) {
+    for (int k = 0; k < 2; k++) {
+      const char *keys = kRows[2 * row + k];
+      const char *at = std::strchr(keys, c);
+      if (at != nullptr && c != '\0') {
+        *scancode = kFirst[row] + (int)(at - keys);
+        *shift = k == 1;
+        return true;
+      }
     }
   }
-  return -1;
+  return false;
 }
 
 // Called before each frame: hold each character for 3 frames, release it
 // for 3.
 static void typeText(const char *text, int frame) {
-  std::memset(keyboard_matrix, 0xff, sizeof(keyboard_matrix));
-  if (text == nullptr || frame < 100) return;
-  int step = (frame - 100) / 3;
-  if (step % 2 != 0) return;
-  size_t i = (size_t)step / 2;
-  if (i >= std::strlen(text)) return;
-  bool shift;
-  int key = matrixKey(text[i], &shift);
-  if (key < 0) return;
-  keyboard_matrix[key / 8] &= (byte)~(1u << (key % 8));
-  if (shift) keyboard_matrix[2] &= (byte)~(1u << 5);
+  uint8_t st[16] = {0};
+  if (text != nullptr && frame >= 100) {
+    int step = (frame - 100) / 3;
+    size_t i = (size_t)step / 2;
+    int scancode;
+    bool shift;
+    if (step % 2 == 0 && i < std::strlen(text) &&
+        stKey(text[i], &scancode, &shift)) {
+      st[scancode / 8] |= (uint8_t)(1u << (scancode % 8));
+      if (shift) st[0x2A / 8] |= (uint8_t)(1u << (0x2A % 8));
+    }
+  }
+  uint8_t matrix[CPCKEYMAP_LINES];
+  cpckeymap_apply(st, matrix);
+  cpcmachine_setKeys(matrix);
 }
 
 static std::vector<uint8_t> readFile(const char *path) {

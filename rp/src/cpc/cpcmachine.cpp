@@ -169,6 +169,11 @@ void cpcmachine_frame(void) {
   }
 }
 
+void cpcmachine_setKeys(const uint8_t matrix[10]) {
+  volatile byte *lines = keyboard_matrix;
+  for (int i = 0; i < 10; i++) lines[i] = matrix[i];
+}
+
 uint8_t cpcmachine_peek(uint16_t addr) { return z80_read_mem(addr); }
 
 void cpcmachine_getRegs(CpcMachineRegs *regs) {

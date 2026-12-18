@@ -20,7 +20,9 @@ done
 g++ "${FLAGS[@]}" -Wall -c "$HERE/refglue.cpp" -o "$OUT/refglue.o"
 gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcscreen.c" -o "$OUT/cpcscreen.o"
-COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine}.o)
+gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
+    -c "$ROOT/rp/src/cpc/cpckeymap.c" -o "$OUT/cpckeymap.o"
+COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap}.o)
 WRAP=-Wl,--wrap=_Z10crtc_cyclei
 g++ "${FLAGS[@]}" -Wall -DCPC_HOST_TEST "$HERE/cpctest.cpp" "${COMMON[@]}" \
     "$OUT/cpccrtc.o" "$OUT/cpcscreen.o" \

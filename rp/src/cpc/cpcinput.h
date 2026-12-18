@@ -18,7 +18,8 @@
  *   byte 14  bits 3-6 joystick 0 (the mouse port), bit 7 its fire button
  *            (bits 0-2 are the keypad's 0 . Enter); not used
  *
- * Keys: so far only F10, which makes the viewer return to the desktop.
+ * Keys and joystick go to the CPC's keyboard matrix (cpckeymap.h has the
+ * layout). F10 makes the viewer return to the desktop.
  */
 
 #ifndef CPCINPUT_H

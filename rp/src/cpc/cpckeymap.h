@@ -1,0 +1,55 @@
+/**
+ * File: cpckeymap.h
+ * Description: Maps the ST's key and joystick state (the layout in
+ * cpcinput.h) onto the CPC's keyboard matrix.
+ * License: GPL v3
+ *
+ * Keys map by the character printed on a German ST keyboard, not by
+ * position, and several at once (games hold keys together):
+ *
+ *   letters, digits, symbols   as printed; ST SHIFT+7 is the CPC's '/'
+ *                              (no SHIFT), ST '+' the CPC's SHIFT+';'.
+ *                              The CPC's SHIFT follows the key pressed
+ *                              last, and the ST's SHIFT keys when no key
+ *                              is held.
+ *   U/O/A umlaut               @ [ ] (SHIFT: \ { })
+ *   ~ key                      ^ (SHIFT: |)
+ *   Esc, Undo                  ESC
+ *   Tab, CapsLock, Return, Control, cursor keys   the CPC's keys
+ *   Backspace                  DEL
+ *   Delete, Clr/Home           CLR
+ *   Insert, Alternate, Help    COPY
+ *   keypad 0-9 . Enter         f0-f9, f. (the small dot), ENTER: the
+ *                              CPC's keypad, laid out the same
+ *   keypad - + * / ( )         the characters
+ *   joystick, mouse buttons    CPC joystick 0 (fire: fire 1)
+ *
+ * With CTRL held a key gives its unshifted CPC key, and SHIFT is the
+ * ST's. Reset the CPC as on the real one: CTRL+SHIFT+ESC.
+ *
+ * Builds for the RP2040 and, unchanged, for the PC (tools/host).
+ */
+
+#ifndef CPCKEYMAP_H
+#define CPCKEYMAP_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Lines of the CPC's keyboard matrix (line 9: joystick 0 and DEL).
+#define CPCKEYMAP_LINES 10
+
+// Map the ST's state, 16 bytes with one bit per scancode, onto the CPC's
+// matrix: one byte per line, a bit cleared for a key that is down (as the
+// CPC reads it). Keeps the key pressed last between calls.
+void cpckeymap_apply(const uint8_t stKeys[16],
+                     uint8_t matrix[CPCKEYMAP_LINES]);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // CPCKEYMAP_H

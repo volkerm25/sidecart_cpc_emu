@@ -179,6 +179,7 @@ set(CPC_MACHINE_SOURCES
 target_sources(${PROJECT_NAME} PRIVATE ${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES}
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpchost.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcinput.c
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpckeymap.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcroms.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcscreen.c)
 # The core's headers come first for these, so they do not collide with the

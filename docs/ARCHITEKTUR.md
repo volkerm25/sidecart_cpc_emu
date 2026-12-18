@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-18, nach Phase 2. Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-18, nach Phase 3. Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -195,6 +195,28 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   gerundet) pixelgleich mit `cpctest_ref`. Auf dem Gerät: Startbild korrekt, F10 geht
   zum Desktop. MODE 0/2 auf dem Gerät erst mit Tastatur (Phase 3).
 
+## 6b. Tastatur und Joystick (Phase 3, erledigt)
+
+- `rp/src/cpc/cpckeymap.c` (rein, auch im Host-Test): ST-Tastenzustand (16 Byte, ein
+  Bit pro Scancode, vom Viewer per `CPCINPUT_CMD`) → CPC-Matrix (Zeilen 0–9, Bit 0 =
+  gedrückt). `cpcinput.c` ruft sie bei jeder Änderung und schreibt über
+  `cpcmachine_setKeys` in `keyboard_matrix` (core 0 schreibt, core 1 liest, byteweise).
+- **Nach aufgedrucktem Zeichen** (deutsche ST-Tastatur), mehrere Tasten zugleich. Jede
+  ST-Taste hat einen CPC-Eintrag ohne und mit ST-SHIFT, jeweils mit CPC-SHIFT an oder
+  aus (ST SHIFT+7 → CPC `/` ohne SHIFT, ST `+` → CPC SHIFT+`;`). Die CPC-SHIFT-Taste
+  folgt der zuletzt gedrückten gehaltenen Taste, sonst den ST-SHIFT-Tasten. Mit CTRL
+  zählt der ungeshiftete Eintrag und die ST-SHIFT.
+- Belegung: Ü/Ö/Ä → `@ [ ]` (SHIFT `\ { }`), `~` → `^` (SHIFT `|`), Backspace → DEL,
+  Entf und Clr/Home → CLR, Einfg/Alternate/Help → COPY, Esc und Undo → ESC,
+  Ziffernblock → CPC-Ziffernblock (f0–f9, f., ENTER, gleiche Anordnung), Ziffernblock
+  `- + * / ( )` → die Zeichen. Joystick-Port (und Maustasten als Feuer) → Joystick 0
+  (Zeile 9, Feuer 1). F10 verlässt den Viewer; Reset wie am CPC mit CTRL+SHIFT+ESC.
+  ST-F1–F9 sind frei für spätere Emulator-Funktionen (Disc-Menü).
+- Geprüft: Host-Test tippt über ST-Scancodes durch die Abbildung,
+  `print "ab/()=?+*,;.:-_<>#'!$%&@[]{}^\yz"` kommt richtig an. Auf dem Gerät:
+  Tippen, MODE 0/1/2 (Mid-Res-Umschaltung), BORDER/INK, Programm mit RUN und ESC,
+  Cursor und COPY funktionieren; 50 fps, 45 % Last.
+
 ## 7. Phasenplan
 
 0. **Machbarkeit** – erledigt: Kern auf core 1, ROMs von SD in Flash, Messung im Menü
@@ -202,8 +224,7 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 1. **Eigener CRTC/Gate Array** pro Zeile (Abschnitt 6) – erledigt, 50 fps bei 47 %
    Last.
 2. **Bild zum ST** (Abschnitt 6a) – erledigt, 50 fps bei 44 % Last.
-3. **Eingabe:** ST-Tastatur → CPC-Matrix (`keyboard_matrix[16]`, Zeile 9 Joystick),
-   COPY/CLR/f0–f9 belegen.
+3. **Eingabe** (Abschnitt 6b) – erledigt.
 4. **Discs:** Track-Cache statt `t_drive` im RAM (Patch oder eigene Disk-Schicht),
    AMSDOS einblenden, DSK/EDSK von SD, `RUN"` automatisch.
 5. **Ton:** AY-3-8912 → YM2149 fast 1:1 (gleiche Chipfamilie). AY-Takt 1 MHz, YM im
