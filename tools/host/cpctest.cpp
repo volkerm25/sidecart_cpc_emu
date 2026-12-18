@@ -16,7 +16,8 @@
  * keyboard sends it, through the firmware's key mapping; '|' is Return.
  * disc (a DSK or EDSK image, tools/host/mkdsk.py makes one) goes into
  * drive A; with text "-" the disc is started as the file menu starts it
- * (cpcdisk_autorun, typed by cpcautotype).
+ * (cpcdisk_autorun, typed by cpcautotype). CPCTEST_AUTORUN=1 starts it so
+ * with text too, CPCTEST_TYPE_FRAME=n types text from frame n.
  *
  * Built twice (build.sh): cpctest with the firmware's line-based CRTC,
  * cpctest_ref (CPCTEST_REF) with Caprice32's own, for comparison.
@@ -202,9 +203,11 @@ static bool stKey(char c, int *scancode, bool *shift) {
 // nothing, 3 frames each.
 static void typeText(const char *text, int frame) {
   uint8_t st[16] = {0};
-  if (text != nullptr && frame >= 100) {
-    size_t i = (size_t)(frame - 100) / 9;
-    int phase = (frame - 100) % 9 / 3;
+  static const char *startEnv = std::getenv("CPCTEST_TYPE_FRAME");
+  static int start = startEnv ? std::atoi(startEnv) : 100;
+  if (text != nullptr && frame >= start) {
+    size_t i = (size_t)(frame - start) / 9;
+    int phase = (frame - start) % 9 / 3;
     int scancode;
     bool shift;
     if (phase < 2 && i < std::strlen(text) &&
@@ -282,7 +285,7 @@ int main(int argc, char **argv) {
       return 1;
     }
     char line[CPCAUTOTYPE_MAX + 1];
-    if (text == nullptr) {
+    if (text == nullptr || std::getenv("CPCTEST_AUTORUN") != nullptr) {
       if (!cpcdisk_autorun(line, sizeof(line))) {
         std::fprintf(stderr, "%s: nothing to start\n", argv[6]);
         return 1;
