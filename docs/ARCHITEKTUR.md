@@ -211,7 +211,9 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   Entf und Clr/Home → CLR, Einfg/Alternate/Help → COPY, Esc und Undo → ESC,
   Ziffernblock → CPC-Ziffernblock (f0–f9, f., ENTER, gleiche Anordnung), Ziffernblock
   `- + * / ( )` → die Zeichen. Joystick-Port (und Maustasten als Feuer) → Joystick 0
-  (Zeile 9, Feuer 1). F10 verlässt den Viewer; Reset wie am CPC mit CTRL+SHIFT+ESC.
+  (Zeile 9; Feuer Bit 4 = Pin 6, wo ein Ein-Knopf-Joystick sein Feuer hat und was
+  Spiele lesen; anfangs Bit 5, der zweite Knopf: in BASIC ging es, in Spielen
+  nicht). F10 verlässt den Viewer; Reset wie am CPC mit CTRL+SHIFT+ESC.
   ST-F1–F9 sind frei für spätere Emulator-Funktionen (Disc-Menü).
 - Geprüft: Host-Test tippt über ST-Scancodes durch die Abbildung,
   `print "ab/()=?+*,;.:-_<>#'!$%&@[]{}^\yz"` kommt richtig an. Auf dem Gerät:

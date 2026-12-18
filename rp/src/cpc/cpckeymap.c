@@ -93,7 +93,10 @@
 
 // Line 9: joystick 0.
 #define JOY_LINE 9
-#define JOY_FIRE1 0x20
+// The fire button games read: bit 4, wired to pin 6 of the CPC's joystick
+// port, where a one-button joystick has its fire. Bit 5 (pin 7) is the
+// second button, which few games read.
+#define JOY_FIRE1 0x10
 
 #define ST_CTRL 0x1D
 #define ST_LSHIFT 0x2A

@@ -22,7 +22,8 @@
  *   keypad 0-9 . Enter         f0-f9, f. (the small dot), ENTER: the
  *                              CPC's keypad, laid out the same
  *   keypad - + * / ( )         the characters
- *   joystick, mouse buttons    CPC joystick 0 (fire: fire 1)
+ *   joystick, mouse buttons    CPC joystick 0 (fire: the first button,
+ *                              bit 4 of line 9; JOY(0) gives 16)
  *
  * With CTRL held a key gives its unshifted CPC key, and SHIFT is the
  * ST's. Reset the CPC as on the real one: CTRL+SHIFT+ESC.
