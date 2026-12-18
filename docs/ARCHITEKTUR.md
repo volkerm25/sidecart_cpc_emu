@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-18, nach Phase 5. Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-18, nach Phase 6 (v0.1.0). Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -299,8 +299,12 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
    (schreibgeschützt), Dateimenü, `RUN"` automatisch. Offen: Schreiben, Laufwerk B.
 5. **Ton** (Abschnitt 6d) – erledigt, einmal pro VBL. Offen: mehrfach pro Frame
    (MFP Timer A wie beim C64) für Sample-Wiedergabe.
-6. **Release:** README, CHANGELOG, Store (gemeinsamer Katalog
-   `volkerm25/sidecartridge-apps`, `tools/merge_apps.py` um die CPC-App erweitern).
+6. **Release v0.1.0** – README, CHANGELOG, Icon, Version, `/cpc` und `/cpc/roms`
+   werden angelegt. Store: nur im **Test-Kanal**. Der gemeinsame Katalog
+   `volkerm25/sidecartridge-apps` schreibt dafür neben `apps.json` (stable: C64,
+   800XL) ein `apps-test.json` (dieselben plus `TEST_SOURCES`, hier der CPC); der
+   Test-Kanal-Eintrag von STarious im Store zeigt auf `apps-test.json`. Für stable
+   die CPC-URL in `merge_apps.py` von `TEST_SOURCES` nach `SOURCES` verschieben.
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 

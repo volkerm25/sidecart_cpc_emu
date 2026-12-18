@@ -161,9 +161,9 @@ static bool resetDeviceAtBoot = true;
 
 static void showTitle() {
   // The running clock and voltage, so it is obvious which build is on the
-  // device while the clock is being qualified.
+  // device.
   char title[TERM_SCREEN_SIZE_X + 8];
-  snprintf(title, sizeof(title), "\x1B" "E" "CPC test - %s - %lu MHz %s\n",
+  snprintf(title, sizeof(title), "\x1B" "E" "Amstrad CPC - %s - %lu MHz %s\n",
            RELEASE_VERSION, (unsigned long)(clock_get_hz(clk_sys) / 1000000),
            VOLTAGE_VALUES[RP2040_VOLTAGE]);
   term_printString(title);
@@ -610,7 +610,7 @@ void emul_start() {
   static FATFS fsys;
   SettingsConfigEntry *folder =
       settings_find_entry(aconfig_getContext(), ACONFIG_PARAM_FOLDER);
-  char *folderName = "/test";  // MODIFY THIS TO YOUR FOLDER NAME
+  char *folderName = CPC_FOLDER;
   if (folder == NULL) {
     DPRINTF("FOLDER not found in the configuration. Using default value\n");
   } else {
@@ -623,6 +623,10 @@ void emul_start() {
             sdcardErr);
   } else {
     DPRINTF("SD card found & initialized\n");
+    // The discs and ROMs live here whatever FOLDER says, so a new card gets
+    // both folders on the first start.
+    sdcard_ensureFolder(CPC_FOLDER);
+    sdcard_ensureFolder(CPCROMS_FOLDER);
   }
 
   // Initialize the display again (in case the terminal emulator changed it)

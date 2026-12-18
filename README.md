@@ -1,35 +1,192 @@
-# SidecarTridge Multi-device Microfirmware App template
+# Amstrad CPC Emulator for the SidecarTridge Multi-device
 
-This is the template to create a Microfirmware app for the SidecarTridge Multidevice-app for Atari ST computers.
+Play Amstrad CPC games on your Atari ST. This microfirmware app turns the
+[SidecarTridge Multi-device](https://docs.sidecartridge.com/sidecartridge-multidevice/)
+into an Amstrad CPC 664: the cartridge's RP2040 runs the CPC, and the
+Atari ST shows its picture, plays its sound on the YM2149 and lends it
+keyboard and joystick. Disc images come from the cartridge's SD card.
 
-# ⚠️ ATTENTION! READ THIS FIRST
+The project is young (see [CHANGELOG.md](CHANGELOG.md)) and is in the
+store's **Testing** channel. Many games run, but not all; the
+[limits](#what-does-not-work-yet) below say why.
 
-The process for creating a microfirmware app from this template is now documented in the official [SidecarTridge Multi-device documentation](https://docs.sidecartridge.com/sidecartridge-multidevice/programming/). To avoid inconsistencies and outdated information, we've centralized the instructions there. Please refer to the official documentation for the latest guidance.
+## What you need
 
-## Shared 64 KB region layout
+- A SidecarTridge Multi-device with the Booster firmware and an SD card.
+- An Atari ST, STE, Mega ST or Mega STE with a **colour monitor**. The
+  CPC's MODE 0 and MODE 1 use the ST's low resolution, MODE 2 its medium
+  resolution. The app uses only what a plain ST has, so no STE features
+  are needed.
+- A joystick in the ST's joystick port (port 1, not the mouse port).
+- The **CPC ROMs**, which are Amstrad's and not part of this app. Take
+  them from your own machine or from an installation of a CPC emulator:
+  - `cpc664.rom` (32 KB): the CPC 664's operating system followed by
+    BASIC 1.1. Required.
+  - `amsdos.rom` (16 KB): the disc operating system. Without it the CPC
+    starts, but cannot use discs.
 
-The template now ships with a single source-of-truth layout for the 64 KB shared region (m68k `$FA0000`–`$FAFFFF`, mirrored at RP `0x20030000`):
+## Installation
 
-- The cartridge image (m68k header + code) lives in the first **8 KB** (`$FA0000`–`$FA1FFF`). `target/atarist/build.sh` enforces this with a hard size check on `BOOT.BIN`.
-- A small fixed-offset metadata block (`CMD_MAGIC_SENTINEL`, `RANDOM_TOKEN`, `RANDOM_TOKEN_SEED`, 60 × 4-byte indexed shared variables) sits at `$FA2000`.
-- The **APP_FREE** arena (~48 KB at `$FA2300`) is the contiguous space your app should use for its own buffers.
-- The **framebuffer** (8000 B for 320×200 monochrome) sits at the very top of the region (`$FAE0C0`), so an overrun walks off the end of the 64 KB window instead of corrupting the metadata block.
+The app is in the Testing channel of the
+[SidecarTridge Microfirmware Store](https://md-store.sidecartridge.com/?channel=test#atari-st).
+To install it from the Booster:
 
-Both sides derive every offset symbolically from the constants in `rp/src/include/chandler.h` (RP-side) and `target/atarist/src/main.s` (m68k side). Apps must never hard-code an address inside the region — always reference the named offset/symbol so the layout stays the single source of truth.
+1. Open the Booster's web page and go to **Apps**. Switch to the
+   **Testing** channel, find **Amstrad CPC Emulator** and click
+   **Download**.
+2. Copy the ROM files to the folder `/cpc/roms` of the SD card. These
+   names work too: `664.rom` for the system ROM, `amsdos_0.5.rom` for
+   AMSDOS. The app creates `/cpc` and `/cpc/roms` at its first start if
+   they are missing, so you can also launch it once and then copy the
+   ROMs.
+3. Launch **Amstrad CPC Emulator** from the Booster.
 
-See `programming.md` for the full table and the budget rules.
+### Installing by hand
 
-## User firmware module
+1. Download the release from
+   [GitHub](https://github.com/volkerm25/sidecart_cpc_emu/releases):
+   `fb38ddf9-d35d-423e-9384-b6d7be6daf43-<version>.uf2`
+   and `fb38ddf9-d35d-423e-9384-b6d7be6daf43.json`.
+2. Copy both to the `/apps` folder of the SD card. Name the `.uf2` file
+   without the version: `fb38ddf9-d35d-423e-9384-b6d7be6daf43.uf2`.
+3. Create the folder `/cpc/roms` and copy the ROM files into it, as in
+   step 2 above.
+4. Put the SD card back, open the Booster (its web page or its menu on the
+   ST) and launch **Amstrad CPC Emulator**.
 
-The cartridge image is split via `target/atarist/src/userfw.ld` into two sections:
+At its first start the app copies the ROMs to the cartridge's flash. After
+that the CPC runs even without them on the card.
 
-- `main.s` at offset `0x0000` (`$FA0000`, 2 KB) — boot, dispatch, terminal.
-- `userfw.s` at offset `0x0800` (`$FA0800`, 6 KB) — your app-specific m68k code.
+## The SD card
 
-`main.s` exposes the user firmware as `USERFW equ (ROM4_ADDR + $800)`. When the RP-side terminal command `f` (`[F]irmware`) is selected, the RP writes `CMD_START = 4` to the cartridge sentinel; the m68k's vsync-polled `check_commands` dispatches to `rom_function`, which `jmp`s to `USERFW`. The default `userfw.s` ships with a Cconws demo that prints `Example firmware load...` to the screen — replace the body with your own logic.
+```
+/apps/                  the app (see Installation)
+/cpc/                   disc images
+/cpc/Some Game.dsk
+/cpc/roms/cpc664.rom    the CPC ROMs
+/cpc/roms/amsdos.rom
+```
 
-Adding more modules follows the same `gemdrive.ld`-style pattern used by `md-drives-emulator`: place each new `.text` section in `userfw.ld`, mirror the offset with an `equ` in `main.s`, and add the `.o` target to `target/atarist/Makefile`.
+**Discs:** DSK images, standard and extended (EDSK), in drive A. They are
+read only: a program that writes to its disc gets the answer of a
+write-protected disc.
 
-## License
+## Using it
 
-The source code of the project is licensed under the GNU General Public License v3.0. The full license is accessible in the [LICENSE](LICENSE) file. 
+### The setup menu
+
+When the ST boots with the cartridge, it shows the app's setup menu:
+
+| Key | |
+|---|---|
+| **F** | Start the CPC on the ST |
+| **C** | CPC status (speed, Z80, the text on the CPC's screen) |
+| **S** | Settings |
+| **E** | Leave to the GEM desktop |
+| **X** | Back to the Booster |
+
+The line `CPC ROMs` says which ROMs were found ("664, AMSDOS") or what is
+missing. A short press on the cartridge's SELECT button restarts the app,
+for instance after you have copied files to the card.
+
+### Playing
+
+Press **F**: the CPC 664 starts on the ST with BASIC's `Ready`. Press
+**F10** for the file menu, which lists the disc images in `/cpc` by name:
+
+| Key | |
+|---|---|
+| Cursor up / down | Choose |
+| Cursor left / right | Page |
+| **Return** | Insert the disc, reset the CPC and start the disc |
+| **Space** | Insert the disc without a reset (the next disc of a game) |
+| **E** | Empty drive A |
+| **R** | Reset the CPC |
+| **Q** | Leave the CPC and return to the desktop |
+| **F10** or **Esc** | Close the menu |
+
+The CPC pauses, and is silent, while the menu is open. **Return** types
+the command that starts the disc, as you would: `RUN"` with the program
+that the disc's directory suggests (`DISC` or `DISK` first, then a
+`.BAS` file, then a `.BIN` file), or `|CPM` for a CP/M disc. If a disc
+starts some other way, insert it with **Space** and type the command
+yourself (`CAT` lists the disc).
+
+### Keyboard
+
+Keys map to the CPC by the labels of a German ST keyboard: the ST's
+`Shift`+`8` types `(`, as printed on the key. The CPC keys the ST lacks:
+
+| ST | CPC |
+|---|---|
+| Ü, Ö, Ä | `@` (Shift: `\`), `[` (Shift: `{`), `]` (Shift: `}`) |
+| `~` key | `^` (Shift: `|`) |
+| Esc, Undo | ESC |
+| Backspace | DEL |
+| Delete, Clr/Home | CLR |
+| Insert, Alternate, Help | COPY |
+| keypad 0-9, `.`, Enter | f0-f9, f., ENTER (the CPC's keypad, laid out the same) |
+| F10 | the file menu |
+
+Reset the CPC as on the real one with Control+Shift+Esc.
+
+### Joystick
+
+The ST's joystick is the CPC's joystick 0. A mouse click also counts as
+fire.
+
+## What does not work yet
+
+- **CPC 6128 games.** The emulated machine is a CPC 664 with 64 KB. Games
+  that need 128 KB stop after their title picture or loader, as they would
+  on a real 664. Among them are the 6128 versions of Magnetic Scrolls'
+  adventures (The Pawn, The Guild of Thieves, Jinxter). Look for a 464 or
+  664 version of such a game.
+- **Saving.** Discs are read only, so games cannot store high scores or
+  save games on disc. There is no drive B.
+- **The picture** shows 200 lines of the CPC's: the usual picture area.
+  Games that draw into the border (overscan) are cut. It has 16 colours
+  at a time (the ST's limit; 4 in MODE 2): each frame keeps the border
+  colour and the 15 most used colours, and the others show as the nearest
+  of them. The CPC's 27 colours map onto the ST's palette.
+- **The sound** is the CPC's AY-3-8912 on the ST's YM2149, which is the
+  same chip family. The registers are passed on once a frame (50 times a
+  second): music and effects play, but sampled sound (speech, digitised
+  drums) does not.
+- No tapes, no CPC Plus, no snapshots. PAL (50 Hz) only.
+
+## When something goes wrong
+
+- **"CPC ROMs: no cpc664.rom in /cpc/roms" or "bad …"** in the setup
+  menu: check the folder `/cpc/roms` and the file sizes (32 KB, 16 KB),
+  then press SELECT.
+- **A game hangs:** go back to the setup menu and press **C**. It shows
+  the Z80's registers and the CPC's text screen; attach that and the
+  game's name to a bug report.
+
+## For developers
+
+The app is built on the
+[SidecarTridge microfirmware template](https://docs.sidecartridge.com/sidecartridge-multidevice/programming/).
+`make release` builds the release (`dist/`), `make deploy` a release build
+with the development UUID for a Booster in development mode.
+`tools/host/build.sh` builds the same emulator core for a Linux PC
+(`tools/host/build/cpctest`), to run a ROM, typed text and a disc image
+without the hardware; `tools/host/mkdsk.py` makes a test disc.
+[AGENTS.md](AGENTS.md) describes the build host,
+[programming.md](programming.md) the memory shared between the ST and the
+cartridge, and [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) (German) the
+emulator's design and what was measured on the hardware.
+
+## Credits and licence
+
+The CPC emulation is [Caprice32](https://github.com/ColinPitrat/caprice32)
+by Ulrich Doewich, in the RP2040 version of
+[frank-cpc](https://github.com/rh1tech/frank-cpc). It is included
+unchanged as a submodule; the app replaces its CRTC with a line-based one
+of its own, and gives its disc controller one track at a time (a change
+applied at build time). The firmware framework is SidecarTridge's
+microfirmware template.
+
+The source code is licensed under the GNU General Public License v3.0;
+see [LICENSE](LICENSE). Amstrad's ROMs are not included.

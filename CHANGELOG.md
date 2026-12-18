@@ -1,5 +1,56 @@
 # Changelog
 
+## v0.1.0 (2026-12-18) - release
+
+The first release of the Amstrad CPC emulator, in the store's Testing
+channel. The RP2040 runs an Amstrad CPC 664 (PAL, 64 KB, AMSDOS), built
+on Caprice32 in the version of frank-cpc; the Atari ST shows its picture,
+plays its sound on the YM2149 and supplies keyboard and joystick. Disc
+images come from the `/cpc` folder on the SD card, the CPC's ROMs from
+`/cpc/roms`.
+
+### The CPC on the ST
+
+- **Speed.** 50 frames a second at about half of the RP2040's second
+  core, thanks to a line-based CRTC and Gate Array in place of
+  Caprice32's, which steps every microsecond. Interrupts and frames keep
+  the CPC's timing.
+- **Picture.** The 200 lines of the usual picture area. MODE 0 and 1 go
+  to the ST's low resolution, a frame all in MODE 2 to its medium
+  resolution. Each frame keeps the border colour and the 15 most used
+  colours (3 in medium resolution); palette changes between lines show
+  when the colours fit.
+- **Sound.** The AY-3-8912's registers go to the YM2149 once a frame,
+  with the periods doubled for the YM's clock; the hardware envelope is
+  restarted only when the CPC writes its shape.
+- **Keyboard.** Keys map by the labels of a German ST keyboard, several
+  at once; Ü, Ö, Ä are `@ [ ]`, the keypad is the CPC's f0-f9.
+- **Joystick.** The ST's joystick port is the CPC's joystick 0; a mouse
+  click is fire too.
+
+### Discs
+
+- **Drive A** reads DSK and EDSK images, one track at a time; writes and
+  formats fail as on a write-protected disc.
+- **F10 menu** over the CPC picture: the images sorted by name. RETURN
+  inserts the disc, resets the CPC and types the command that starts it
+  (`RUN"` with the program the directory suggests, or `|CPM`), SPACE
+  inserts it without a reset, E empties the drive, R resets, Q returns to
+  the desktop.
+
+### Setup menu
+
+- `[C]PC status`: speed, the Z80's state and the CPC's text screen.
+- The app creates `/cpc` and `/cpc/roms` on the SD card, and copies the
+  ROMs to the cartridge's flash.
+
+### Diagnosis
+
+- `tools/host/build.sh` builds the emulator for a Linux PC (`cpctest`),
+  to run a ROM, typed text and a disc image without the hardware, with
+  Caprice32's own CRTC as the reference (`cpctest_ref`);
+  `tools/host/mkdsk.py` makes a test disc.
+
 ## v1.3.0 (2026-09-29) - release
 
 A reliability release. The command path between the ST and the RP now
