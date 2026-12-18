@@ -165,21 +165,36 @@ pico_add_extra_outputs(${PROJECT_NAME})
 # replaced by the line-based cpc/cpccrtc.cpp), its frank/ platform layer,
 # IPF (capsimg), cartridges and the Dandanator.
 set(FRANK_CPC_SRC ${CMAKE_CURRENT_LIST_DIR}/../../third_party/frank-cpc/src)
+# fdc.cpp is compiled from a copy that takes its tracks from cpc/cpcdisk.cpp
+# (cpc/patch_fdc.cmake explains why).
+set(CPC_PATCHED_FDC ${CMAKE_CURRENT_BINARY_DIR}/cpc/fdc.cpp)
+add_custom_command(
+    OUTPUT ${CPC_PATCHED_FDC}
+    COMMAND ${CMAKE_COMMAND}
+        -DFDC_SOURCE=${FRANK_CPC_SRC}/cap32/fdc.cpp
+        -DFDC_PATCHED=${CPC_PATCHED_FDC}
+        -P ${CMAKE_CURRENT_LIST_DIR}/cpc/patch_fdc.cmake
+    DEPENDS ${FRANK_CPC_SRC}/cap32/fdc.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/cpc/patch_fdc.cmake
+    COMMENT "Patching frank-cpc fdc.cpp")
 set(CPC_CORE_SOURCES
     ${FRANK_CPC_SRC}/cap32/z80.cpp
     ${FRANK_CPC_SRC}/cap32/cap32.cpp
     ${FRANK_CPC_SRC}/cap32/psg.cpp
-    ${FRANK_CPC_SRC}/cap32/fdc.cpp
+    ${CPC_PATCHED_FDC}
     ${FRANK_CPC_SRC}/cap32/disk.cpp
     ${FRANK_CPC_SRC}/cap32/tape.cpp
     ${FRANK_CPC_SRC}/cap32/asic.cpp)
 set(CPC_MACHINE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmachine.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpccrtc.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpccrtc.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcdisk.cpp)
 target_sources(${PROJECT_NAME} PRIVATE ${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES}
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcautotype.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpchost.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcinput.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpckeymap.c
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmenu.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcroms.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcscreen.c)
 # The core's headers come first for these, so they do not collide with the

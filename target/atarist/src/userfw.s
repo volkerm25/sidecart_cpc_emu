@@ -37,9 +37,9 @@
 ; state changed, the main loop sends all of it, 16 bytes, as CPCINPUT_CMD;
 ; the RP maps it onto the CPC (rp/src/cpc/cpcinput.h has the layout).
 ;
-; Leaving: the RP counts requests to leave (F10) in the cartridge window,
-; and the viewer leaves when the count differs from the one it saw at its
-; start.
+; Leaving: the RP counts requests to leave (Q in its file menu, which F10
+; opens) in the cartridge window, and the viewer leaves when the count
+; differs from the one it saw at its start.
 ;
 ; SELECT restarts the RP, which takes the cartridge away for a moment and
 ; then holds the setup menu. So the viewer copies itself into its RAM block

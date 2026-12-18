@@ -33,6 +33,8 @@
 #ifndef CPCSCREEN_H
 #define CPCSCREEN_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -47,6 +49,13 @@ void cpcscreen_convertLine(int line);
 // The frame is complete: publish it with its palette and resolution, and
 // pick those for the next one.
 void cpcscreen_frameEnd(void);
+
+// Core 0, while core 1 is paused: show count rows (up to 25) of text in
+// place of the picture, row invertRow inverted (-1: none), white on dark
+// blue in low resolution, with font (the CPC's character set, 8 bytes per
+// character). The next frame core 1 finishes replaces it.
+void cpcscreen_showText(const uint8_t *font, const char *const rows[],
+                        int count, int invertRow);
 
 #ifndef CPC_HOST_TEST
 // Core 0: convert what core 1 posts, from the inter-core FIFO's interrupt.

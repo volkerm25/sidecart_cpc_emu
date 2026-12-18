@@ -15,8 +15,10 @@
 #include "aconfig.h"
 #include "chandler.h"
 #include "commemul.h"
+#include "cpcdisk.h"
 #include "cpchost.h"
 #include "cpcinput.h"
+#include "cpcmenu.h"
 #include "cpcmachine.h"
 #include "cpcroms.h"
 #include "constants.h"
@@ -141,6 +143,7 @@ static void emul_serviceFor(uint32_t ms) {
   absolute_time_t until = make_timeout_time_ms(ms);
   while (absolute_time_diff_us(get_absolute_time(), until) > 0) {
     chandler_loop();
+    cpcdisk_poll();
   }
 }
 
@@ -718,6 +721,9 @@ void emul_start() {
     // Drain the ROM3 command ring and dispatch to the registered callbacks on
     // every pass: the ST spins on its answer, so the loop never waits.
     chandler_loop();
+    // The CPC's disc drive (core 1 waits for its tracks) and file menu.
+    cpcdisk_poll();
+    cpcmenu_poll();
     if (chandler_consumeStBoot()) {
       // A new ST session: nothing typed before the reset carries over, and
       // the ST gets a freshly drawn menu.

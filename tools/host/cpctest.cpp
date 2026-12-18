@@ -9,10 +9,13 @@
  * half the CPC's horizontal resolution).
  * License: GPL v3
  *
- *   cpctest <cpc664.rom> [frames] [out.ppm] [amsdos.rom|-] [text]
+ *   cpctest <cpc664.rom> [frames] [out.ppm] [amsdos.rom|-] [text|-] [disc]
  *
  * text is typed from frame 100 on, one key every 6 frames, as a German ST
  * keyboard sends it, through the firmware's key mapping; '|' is Return.
+ * disc (a DSK or EDSK image, tools/host/mkdsk.py makes one) goes into
+ * drive A; with text "-" the disc is started as the file menu starts it
+ * (cpcdisk_autorun, typed by cpcautotype).
  *
  * Built twice (build.sh): cpctest with the firmware's line-based CRTC,
  * cpctest_ref (CPCTEST_REF) with Caprice32's own, for comparison.
@@ -26,6 +29,8 @@
 #include <vector>
 
 #include "cap32.h"
+#include "cpcautotype.h"
+#include "cpcdisk.h"
 #include "cpcmachine.h"
 #include "cpckeymap.h"
 #include "z80.h"
@@ -256,8 +261,30 @@ int main(int argc, char **argv) {
 
   auto t0 = std::chrono::steady_clock::now();
   const char *text = argc > 5 ? argv[5] : nullptr;
+  if (text != nullptr && std::strcmp(text, "-") == 0) text = nullptr;
+  if (argc > 6) {
+    const char *error = cpcdisk_insert(argv[6]);
+    if (error != nullptr) {
+      std::fprintf(stderr, "%s: %s\n", argv[6], error);
+      return 1;
+    }
+    char line[CPCAUTOTYPE_MAX + 1];
+    if (text == nullptr) {
+      if (!cpcdisk_autorun(line, sizeof(line))) {
+        std::fprintf(stderr, "%s: nothing to start\n", argv[6]);
+        return 1;
+      }
+      std::printf("autorun: %.*s\n", (int)std::strlen(line) - 1, line);
+      cpcautotype_start(line);
+    }
+  }
   for (int i = 0; i < frames; i++) {
-    typeText(text, i);
+    uint8_t matrix[CPCKEYMAP_LINES];
+    if (cpcautotype_frame(matrix)) {
+      cpcmachine_setKeys(matrix);
+    } else {
+      typeText(text, i);
+    }
     cpcmachine_frame();
   }
   auto t1 = std::chrono::steady_clock::now();

@@ -2,15 +2,20 @@
  * File: cpchost.c
  * Description: Runs the CPC on core 1 (see cpchost.h): paces the core to
  * the CPC's frame rate, measures how long frames take, and hands the
- * picture's lines to core 0 (cpcscreen). No sound or input yet.
+ * picture's lines to core 0 (cpcscreen), pauses and resets the CPC for
+ * the file menu, and types what the menu asks for after a reset. No sound
+ * yet.
  * License: GPL v3
  */
 
 #include "cpchost.h"
 
+#include <stdio.h>
 #include <string.h>
 
+#include "cpcautotype.h"
 #include "cpccrtc.h"
+#include "cpcdisk.h"
 #include "cpcmachine.h"
 #include "cpcroms.h"
 #include "cpcscreen.h"
@@ -28,6 +33,12 @@ static volatile uint32_t lastWindowUs = 0;
 static volatile uint32_t busyWindowUs = 0;
 static volatile uint32_t worstFrameUs = 0;
 static volatile uint32_t crtcWindowUs = 0;
+
+// Core 0 -> core 1, taken between two frames.
+static volatile bool pauseRequested = false;
+static volatile bool pausedNow = false;  // core 1's answer
+static volatile bool resetRequested = false;
+static char resetType[CPCAUTOTYPE_MAX + 1];  // typed after the reset
 
 // Core 1's SysTick counts down from 2^24 - 1 at the system clock; the
 // CRTC's share is summed in clock cycles over a window.
@@ -83,6 +94,20 @@ static void core1Main(void) {
   uint32_t busyUs = 0;
   hostRunning = true;
   while (true) {
+    if (pauseRequested) {
+      pausedNow = true;
+      while (pauseRequested) tight_loop_contents();
+      pausedNow = false;
+      nextFrameUs = time_us_32();
+    }
+    if (resetRequested) {
+      __dmb();
+      cpcmachine_reset();
+      cpcautotype_start(resetType);
+      resetRequested = false;
+    }
+    uint8_t matrix[CPCKEYMAP_LINES];
+    if (cpcautotype_frame(matrix)) cpcmachine_setKeys(matrix);
     uint32_t frameStartUs = time_us_32();
     cpcmachine_frame();
     endFrame(frameStartUs, &nextFrameUs, &windowStartUs, &busyUs);
@@ -93,9 +118,6 @@ bool cpchost_start(void) {
   // Core 1 is not running yet: the CPC's RAM is free to read the ROMs
   // through.
   if (!cpcroms_load(cpcmachine_ram(), 65536, &roms)) return false;
-  // No disc drives yet (cpcmachine.cpp): without AMSDOS nothing reaches the
-  // FDC. The ROM stays in flash for later.
-  roms.amsdos = NULL;
   cpcscreen_init();
   cpcvideo_setHooks(cpcscreen_postLine, cpcscreen_postFrameEnd);
   multicore_launch_core1(core1Main);
@@ -107,6 +129,32 @@ void cpchost_stop(void) {
   cpcscreen_stopConverter();
   multicore_reset_core1();
   hostRunning = false;
+  pauseRequested = false;
+  pausedNow = false;
+  resetRequested = false;
+}
+
+void cpchost_setPaused(bool paused) {
+  pauseRequested = paused;
+  if (!paused || !hostRunning) return;
+  // Core 1 stops between two frames. It may be waiting for a track
+  // meanwhile, which this serves.
+  absolute_time_t until = make_timeout_time_ms(200);
+  while (!pausedNow && absolute_time_diff_us(get_absolute_time(), until) > 0) {
+    cpcdisk_poll();
+  }
+  // Let the converter take the lines core 1 posted before it stopped.
+  while (multicore_fifo_rvalid()) tight_loop_contents();
+}
+
+void cpchost_reset(const char *type) {
+  snprintf(resetType, sizeof(resetType), "%s", type != NULL ? type : "");
+  __dmb();
+  resetRequested = true;
+}
+
+const uint8_t *cpchost_font(void) {
+  return roms.os != NULL ? roms.os + 0x3800 : NULL;
 }
 
 void cpchost_getStats(CpcHostStats *stats) {

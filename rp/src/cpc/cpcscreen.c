@@ -464,6 +464,44 @@ void cpcscreen_frameEnd(void) {
   pickPalette(rez ? 4 : ST_COLOURS);
 }
 
+// The menu's colours (ST palette words).
+#define TEXT_BACKGROUND 0x0136  // dark blue
+#define TEXT_FOREGROUND 0x0777  // white
+
+void cpcscreen_showText(const uint8_t *font, const char *const rows[],
+                        int count, int invertRow) {
+  if (count > CPCWINDOW_LINES / 8) count = CPCWINDOW_LINES / 8;
+  volatile uint16_t *stamps = CPCWINDOW_WORDS(CPCWINDOW_STAMPS_OFFSET);
+  for (int line = 0; line < CPCWINDOW_LINES; line++) {
+    int row = line / 8;
+    const char *text = (row < count && rows[row] != NULL) ? rows[row] : "";
+    size_t len = strlen(text);
+    uint8_t invert = (row == invertRow) ? 0xFF : 0x00;
+    volatile uint16_t *dst = CPCWINDOW_WORDS(CPCWINDOW_SCREEN_OFFSET +
+                                             line * CPCWINDOW_LINE_BYTES);
+    for (size_t group = 0; group < 20; group++) {
+      // Two characters per 16-pixel group, in ST colour 1 on colour 0.
+      uint8_t left = (uint8_t)(2 * group < len ? text[2 * group] : ' ');
+      uint8_t right =
+          (uint8_t)(2 * group + 1 < len ? text[2 * group + 1] : ' ');
+      uint8_t leftBits = (uint8_t)(font[left * 8 + line % 8] ^ invert);
+      uint8_t rightBits = (uint8_t)(font[right * 8 + line % 8] ^ invert);
+      dst[0] = (uint16_t)((leftBits << 8) | rightBits);
+      dst[1] = 0;
+      dst[2] = 0;
+      dst[3] = 0;
+      dst += 4;
+    }
+    stamps[line] = renderingFrame;
+  }
+  volatile uint16_t *palette = CPCWINDOW_WORDS(CPCWINDOW_PALETTE_OFFSET);
+  palette[0] = TEXT_BACKGROUND;
+  for (unsigned s = 1; s < ST_COLOURS; s++) palette[s] = TEXT_FOREGROUND;
+  CPCWINDOW_WORDS(CPCWINDOW_REZ_OFFSET)[0] = 0;
+  CPCWINDOW_WORDS(CPCWINDOW_FRAME_OFFSET)[0] = renderingFrame;
+  renderingFrame++;
+}
+
 #ifndef CPC_HOST_TEST
 
 #define POST_FRAME_END 0x80000000u

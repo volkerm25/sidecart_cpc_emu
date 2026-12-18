@@ -9,10 +9,9 @@
  * itself: pbRAM points at ram_shadow, so both writes land in one place and
  * the CPC's 64 KB cost 64 KB.
  *
- * Not wired up yet: the disc drives (the core's t_drive holds a whole
- * disc, about 168 KB, and will need a track cache), tape, cartridges,
- * the Multiface II and the Dandanator. Their hooks are stubs that report
- * "nothing there".
+ * The disc drives are cpcdisk.cpp's (one track in RAM). Not wired up:
+ * tape, cartridges, the Multiface II and the Dandanator. Their hooks are
+ * stubs that report "nothing there".
  */
 
 #include "cpcmachine.h"
@@ -49,11 +48,6 @@ byte *pbExpansionROM = nullptr;
 byte *memmap_ROM[256];
 
 byte keyboard_matrix[16];
-
-// No discs yet (see the file comment). The FDC is only reached through
-// AMSDOS, which is not mapped while these are NULL.
-t_drive *driveA_p = nullptr;
-t_drive *driveB_p = nullptr;
 
 int fb_y_start = 21;  // asic.cpp (CPC Plus sprites) refers to it
 
@@ -163,6 +157,8 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
   emulator_init();
   emulator_reset();
 }
+
+void cpcmachine_reset(void) { emulator_reset(); }
 
 void cpcmachine_frame(void) {
   while (z80_execute() != EC_FRAME_COMPLETE) {

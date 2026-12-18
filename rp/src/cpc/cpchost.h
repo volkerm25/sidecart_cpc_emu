@@ -46,6 +46,18 @@ bool cpchost_start(void);
 // takes away, and a jump to Booster does not reset core 1.
 void cpchost_stop(void);
 
+// Core 0: stop the CPC between two frames (true) or let it go on (false).
+// Returns once core 1 has stopped; meanwhile it serves the disc drive.
+void cpchost_setPaused(bool paused);
+
+// Core 0: reset the CPC before its next frame, then type type on its
+// keyboard ("" or NULL: nothing; see cpcautotype.h).
+void cpchost_reset(const char *type);
+
+// The CPC's character set (2 KB, 8 bytes per character), or NULL before
+// the ROMs are there.
+const uint8_t *cpchost_font(void);
+
 // A copy of the current speed figures.
 void cpchost_getStats(CpcHostStats *stats);
 

@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-18, nach Phase 3. Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-18, nach Phase 4. Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -34,10 +34,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   dasselbe Array, die 64 KB CPC-RAM kosten also 64 KB.
 - `rp/src/cpc/shim/psram_allocator.h` ersetzt den gleichnamigen frank-cpc-Header
   (crtc.cpp bindet ihn ein, benutzt ihn aber nicht).
-- Disc-Laufwerke fehlen noch: `t_drive` hält eine ganze Diskette (~168 KB) und
-  braucht einen Track-Cache. Bis dahin ist `driveA_p`/`driveB_p` NULL und AMSDOS wird
-  **nicht eingeblendet** (`cpchost.c`), damit nichts den FDC erreicht. Ohne AMSDOS
-  bootet der 664 direkt in BASIC 1.1.
+- Disc-Laufwerke: `t_drive` hält eine ganze Diskette (~168 KB). Statt dessen ein
+  Track-Cache (`cpcdisk.cpp`, Abschnitt 6c); AMSDOS ist eingeblendet.
 
 ## 3. Dateien und ROMs
 
@@ -60,7 +58,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
     Phase 0, mit crtc.cpp: `.data` 24,7 KB, `commRing` bei 0x20008000). **Nur noch
     ~1,9 KB bis zur Klippe:** wächst `.data` über 0x20004000, rückt alles 16 KB höher.
     Der Umwandler ist deshalb mit -O2 gebaut (bei -O3 4 KB, über der Klippe).
-  - `.bss` bis 0x20024028 (darin `ram_shadow`, 64 KB CPC-RAM, die
+  - `.bss` bis 0x20026C14 (Phase 4: +11 KB, Track-Puffer 8 KB, Track-Struktur,
+    FatFs-Datei; darin `ram_shadow`, 64 KB CPC-RAM, die
     Zeilenaufzeichnung `video`, 1,7 KB, und die Tabellen des Umwandlers, ~4 KB).
   - Heap 24 KB (`CPC_HEAP_SIZE` in `rp/src/CMakeLists.txt`, Template-Spitze 13,1 KB
     gemessen), danach ~24 KB frei (Phase 0: 12,6 KB).
@@ -215,7 +214,41 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 - Geprüft: Host-Test tippt über ST-Scancodes durch die Abbildung,
   `print "ab/()=?+*,;.:-_<>#'!$%&@[]{}^\yz"` kommt richtig an. Auf dem Gerät:
   Tippen, MODE 0/1/2 (Mid-Res-Umschaltung), BORDER/INK, Programm mit RUN und ESC,
-  Cursor und COPY funktionieren; 50 fps, 45 % Last.
+  Cursor und COPY funktionieren; 50 fps, 45 % Last. (Seit Phase 4 öffnet F10 das
+  Dateimenü, Q darin verlässt den Viewer.)
+
+## 6c. Discs (Phase 4, erledigt)
+
+- **Track-Cache statt `t_drive`:** `fdc.cpp` holt einen Track nur an einer Stelle
+  (6-mal dieselbe Zeile `active_track = &active_drive->track[...][side];` am Anfang
+  jedes Befehls). `rp/src/cpc/patch_fdc.cmake` schreibt beim Build eine Kopie, in der
+  dort `cpcdisk_track(drive, track, side)` steht (Submodul unverändert; Host-Build
+  genauso). `driveA_p`/`driveB_p` zeigen auf Speicher nur für die Felder vor dem
+  Track-Array (`offsetof(t_drive, track)`). Ein Track (8 KB Puffer inkl.
+  Track-Header, größere werden abgeschnitten, der FDC läuft darin im Kreis) liegt im
+  RAM.
+- **Laden:** core 1 meldet den Wunsch (volatile Zustand 1/2, `__dmb`) und wartet
+  aktiv; core 0 liest ihn in `cpcdisk_poll` aus der Hauptschleife (`f_lseek`/`f_read`,
+  Image bleibt offen). DSK (eine Trackgröße, Header 0x32) und EDSK (Größe pro Track ab
+  0x34, Sektorgrößen im Track-Header) wie frank-cpc `load_dsk`.
+- **Schreibgeschützt:** `write_protected = 1`; Schreiben/Formatieren enden im FDC mit
+  „not writable“. Laufwerk B bleibt leer.
+- **Menü** (`cpcmenu.c`, wie 800XL): F10 pausiert core 1 zwischen zwei Frames
+  (`cpchost_setPaused`, bedient dabei offene Track-Wünsche), zeigt `.dsk` aus `/cpc`
+  als Text mit dem CPC-Zeichensatz (`cpcscreen_showText`: Low-Res, Farbe 1 auf 0,
+  eigener Frame-Stempel; der nächste CPC-Frame überschreibt es, weil die Zeilen sich
+  unterscheiden). RETURN: einlegen, Reset, Autostart; SPACE: nur einlegen; E, R, Q,
+  F10/Esc. Tasten kommen als Queue aus `cpcinput.c`; im Menü sieht der CPC keine.
+- **Autostart:** `cpcdisk_autorun` wie frank-cpc `cpc_disk_autorun` (Format am ersten
+  Sektor-ID, Verzeichnis 64 Einträge, DISC/DISK > .BAS > .BIN > ohne) → `RUN"NAME`
+  oder `|CPM`. `cpcautotype.c` tippt das nach dem Reset (`cpcmachine_reset` =
+  `emulator_reset`) ab Frame 100, je Taste 2 Frames gedrückt, 2 los, über
+  `cpckeymap_char` (Zeichen → CPC-Matrix).
+- Test-Disc ohne Amstrad-Software: `tools/host/mkdsk.py` (Datenformat, 40 Tracks,
+  `--hello`: ASCII-BASIC über zwei Tracks, `--extended`: EDSK).
+- Geprüft: Host (`cpctest … amsdos.rom - hello.dsk`) startet `RUN"HELLO`, lädt über
+  zwei Tracks, DSK und EDSK, `cat` listet. Auf dem Gerät: Menü, Autostart, Q; 50 fps,
+  54 % Last.
 
 ## 7. Phasenplan
 
@@ -225,8 +258,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
    Last.
 2. **Bild zum ST** (Abschnitt 6a) – erledigt, 50 fps bei 44 % Last.
 3. **Eingabe** (Abschnitt 6b) – erledigt.
-4. **Discs:** Track-Cache statt `t_drive` im RAM (Patch oder eigene Disk-Schicht),
-   AMSDOS einblenden, DSK/EDSK von SD, `RUN"` automatisch.
+4. **Discs** (Abschnitt 6c) – erledigt: Track-Cache, AMSDOS, DSK/EDSK von SD
+   (schreibgeschützt), Dateimenü, `RUN"` automatisch. Offen: Schreiben, Laufwerk B.
 5. **Ton:** AY-3-8912 → YM2149 fast 1:1 (gleiche Chipfamilie). AY-Takt 1 MHz, YM im
    ST 2 MHz: Ton- und Hüllkurvenperioden verdoppeln (16-Bit-Grenze beachten),
    Rauschperiode verdoppeln (5 Bit, bei > 31 begrenzen). Mehrfach pro Frame wie beim

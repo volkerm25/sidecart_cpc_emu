@@ -34,6 +34,10 @@ uint8_t *cpcmachine_ram(void);
 // Cold-start a CPC 664 with 64 KB RAM.
 void cpcmachine_init(const CpcMachineRoms *roms);
 
+// Reset the CPC, as its power switch would (the RAM is cleared).
+// Core 1, between frames.
+void cpcmachine_reset(void);
+
 // Emulate one frame (until the core reports a complete frame).
 void cpcmachine_frame(void);
 

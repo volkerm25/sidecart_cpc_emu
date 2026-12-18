@@ -19,11 +19,15 @@
  *            (bits 0-2 are the keypad's 0 . Enter); not used
  *
  * Keys and joystick go to the CPC's keyboard matrix (cpckeymap.h has the
- * layout). F10 makes the viewer return to the desktop.
+ * layout). Every key press is also queued (cpcinput_nextKey) for the file
+ * menu (cpcmenu.h); while it is open the CPC sees no keys.
  */
 
 #ifndef CPCINPUT_H
 #define CPCINPUT_H
+
+#include <stdbool.h>
+#include <stdint.h>
 
 // ST -> RP: key and joystick state, 16 bytes. Mirrored in userfw.s.
 #define CPCINPUT_CMD 0x6401
@@ -35,6 +39,17 @@ extern "C" {
 // Core 0: register the command handler and publish the quit counter. Call
 // after chandler_init().
 void cpcinput_init(void);
+
+// Core 0: the next key pressed (its ST scancode), oldest first. False
+// when none is waiting.
+bool cpcinput_nextKey(uint8_t *scancode);
+
+// Core 0: while on, the CPC sees no keys and no joystick.
+void cpcinput_setMenuMode(bool on);
+
+// Core 0: make the viewer on the ST return to the desktop (it watches the
+// quit counter in the window).
+void cpcinput_requestQuit(void);
 
 // Core 0, at boot, once the cartridge image is in the window: put a new
 // boot number into the window (CPCWINDOW_BOOT_ID_OFFSET).

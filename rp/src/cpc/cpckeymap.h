@@ -33,6 +33,7 @@
 #ifndef CPCKEYMAP_H
 #define CPCKEYMAP_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -47,6 +48,11 @@ extern "C" {
 // CPC reads it). Keeps the key pressed last between calls.
 void cpckeymap_apply(const uint8_t stKeys[16],
                      uint8_t matrix[CPCKEYMAP_LINES]);
+
+// Type c as on the CPC's own keyboard: matrix with its key (and SHIFT)
+// down. ASCII letters (either case), digits, space, the CPC's symbols and
+// '\r' (RETURN). False for a character the keyboard lacks.
+bool cpckeymap_char(char c, uint8_t matrix[CPCKEYMAP_LINES]);
 
 #ifdef __cplusplus
 }

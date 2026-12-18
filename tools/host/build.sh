@@ -11,18 +11,26 @@ OUT=$HERE/build
 mkdir -p "$OUT"
 FLAGS=(-std=c++17 -O2 -DLSB_FIRST=1 -I"$ROOT/rp/src/cpc/shim" -I"$ROOT/rp/src/cpc"
        -I"$CORE/cap32" -I"$CORE")
-for f in z80 cap32 crtc psg fdc disk asic tape; do
+for f in z80 cap32 crtc psg disk asic tape; do
   g++ "${FLAGS[@]}" -w -c "$CORE/cap32/$f.cpp" -o "$OUT/$f.o"
 done
+# fdc.cpp with its tracks from cpcdisk, as in the firmware.
+cmake -DFDC_SOURCE="$CORE/cap32/fdc.cpp" -DFDC_PATCHED="$OUT/fdc.cpp" \
+      -P "$ROOT/rp/src/cpc/patch_fdc.cmake"
+g++ "${FLAGS[@]}" -w -c "$OUT/fdc.cpp" -o "$OUT/fdc.o"
 for f in cpcmachine cpccrtc; do
   g++ "${FLAGS[@]}" -Wall -c "$ROOT/rp/src/cpc/$f.cpp" -o "$OUT/$f.o"
 done
+g++ "${FLAGS[@]}" -Wall -Wextra -DCPC_HOST_TEST -c "$ROOT/rp/src/cpc/cpcdisk.cpp" \
+    -o "$OUT/cpcdisk.o"
 g++ "${FLAGS[@]}" -Wall -c "$HERE/refglue.cpp" -o "$OUT/refglue.o"
 gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcscreen.c" -o "$OUT/cpcscreen.o"
 gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpckeymap.c" -o "$OUT/cpckeymap.o"
-COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap}.o)
+gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
+    -c "$ROOT/rp/src/cpc/cpcautotype.c" -o "$OUT/cpcautotype.o"
+COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap,cpcdisk,cpcautotype}.o)
 WRAP=-Wl,--wrap=_Z10crtc_cyclei
 g++ "${FLAGS[@]}" -Wall -DCPC_HOST_TEST "$HERE/cpctest.cpp" "${COMMON[@]}" \
     "$OUT/cpccrtc.o" "$OUT/cpcscreen.o" \

@@ -218,3 +218,51 @@ void cpckeymap_apply(const uint8_t stKeys[16],
 
   memcpy(previousKeys, stKeys, sizeof(previousKeys));
 }
+
+// The CPC's symbols, as on its keyboard.
+typedef struct {
+  char c;
+  uint8_t key;
+} CharKey;
+
+static const CharKey symbols[] = {
+    {' ', N(CPC_SPACE)},     {'\r', N(CPC_RETURN)},  {'!', S(CPC_1)},
+    {'"', S(CPC_2)},         {'#', S(CPC_3)},        {'$', S(CPC_4)},
+    {'%', S(CPC_5)},         {'&', S(CPC_6)},        {'\'', S(CPC_7)},
+    {'(', S(CPC_8)},         {')', S(CPC_9)},        {'_', S(CPC_0)},
+    {'-', N(CPC_MINUS)},     {'=', S(CPC_MINUS)},    {'^', N(CPC_CARET)},
+    {'@', N(CPC_AT)},        {'|', S(CPC_AT)},       {'[', N(CPC_LBRACKET)},
+    {'{', S(CPC_LBRACKET)},  {']', N(CPC_RBRACKET)}, {'}', S(CPC_RBRACKET)},
+    {';', N(CPC_SEMICOLON)}, {'+', S(CPC_SEMICOLON)}, {':', N(CPC_COLON)},
+    {'*', S(CPC_COLON)},     {',', N(CPC_COMMA)},    {'<', S(CPC_COMMA)},
+    {'.', N(CPC_DOT)},       {'>', S(CPC_DOT)},      {'/', N(CPC_SLASH)},
+    {'?', S(CPC_SLASH)},     {'\\', N(CPC_BACKSLASH)}, {'`', S(CPC_BACKSLASH)},
+};
+
+static const uint8_t letters[26] = {
+    CPC_A, CPC_B, CPC_C, CPC_D, CPC_E, CPC_F, CPC_G, CPC_H, CPC_I,
+    CPC_J, CPC_K, CPC_L, CPC_M, CPC_N, CPC_O, CPC_P, CPC_Q, CPC_R,
+    CPC_S, CPC_T, CPC_U, CPC_V, CPC_W, CPC_X, CPC_Y, CPC_Z};
+
+static const uint8_t digits[10] = {CPC_0, CPC_1, CPC_2, CPC_3, CPC_4,
+                                   CPC_5, CPC_6, CPC_7, CPC_8, CPC_9};
+
+bool cpckeymap_char(char c, uint8_t matrix[CPCKEYMAP_LINES]) {
+  uint8_t key = 0;
+  if (c >= 'a' && c <= 'z') {
+    key = letters[c - 'a'];
+  } else if (c >= 'A' && c <= 'Z') {
+    key = letters[c - 'A'];
+  } else if (c >= '0' && c <= '9') {
+    key = digits[c - '0'];
+  } else {
+    for (unsigned i = 0; i < sizeof(symbols) / sizeof(symbols[0]); i++) {
+      if (symbols[i].c == c) key = symbols[i].key;
+    }
+  }
+  memset(matrix, 0xFF, CPCKEYMAP_LINES);
+  if (key == 0) return false;
+  press(matrix, key);
+  if (key & SHIFTED) press(matrix, CPC_SHIFT);
+  return true;
+}
