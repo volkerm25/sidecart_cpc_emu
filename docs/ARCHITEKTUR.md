@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-18, nach Phase 1. Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-18, nach Phase 2. Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -51,18 +51,19 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   Offene Frage: Amstrad hat die Weitergabe der CPC-ROMs mit Emulatoren erlaubt; prüfen,
   ob wir sie dann mitliefern dürfen.
 
-## 4. Speicher (Build nach Phase 1)
+## 4. Speicher (Build nach Phase 2)
 
-- Flash: Binary endet bei 0x1004D5C8 (~310 KB).
+- Flash: Binary endet bei 0x1004EC10 (~315 KB).
 - RAM (192 KB bis 0x20030000):
-  - `.data` endet bei 0x20003620 (13,5 KB, darin der CRTC-Code ~2 KB). Damit liegt
-    das 16-KB-ausgerichtete `commRing` bei 0x20004000 (in Phase 0, mit crtc.cpp:
-    `.data` 24,7 KB, `commRing` bei 0x20008000). Wächst `.data` über 0x20004000,
-    rückt alles wieder 16 KB höher.
-  - `.bss` bis 0x20022CEC (darin `ram_shadow`, 64 KB CPC-RAM, und die
-    Zeilenaufzeichnung `video`, 1,7 KB).
+  - `.data` endet bei 0x200038A0 (14,2 KB, darin CRTC ~2 KB und Zeilenumwandler
+    ~1,5 KB). Damit liegt das 16-KB-ausgerichtete `commRing` bei 0x20004000 (in
+    Phase 0, mit crtc.cpp: `.data` 24,7 KB, `commRing` bei 0x20008000). **Nur noch
+    ~1,9 KB bis zur Klippe:** wächst `.data` über 0x20004000, rückt alles 16 KB höher.
+    Der Umwandler ist deshalb mit -O2 gebaut (bei -O3 4 KB, über der Klippe).
+  - `.bss` bis 0x20024028 (darin `ram_shadow`, 64 KB CPC-RAM, die
+    Zeilenaufzeichnung `video`, 1,7 KB, und die Tabellen des Umwandlers, ~4 KB).
   - Heap 24 KB (`CPC_HEAP_SIZE` in `rp/src/CMakeLists.txt`, Template-Spitze 13,1 KB
-    gemessen), danach ~28,8 KB frei (Phase 0: 12,6 KB).
+    gemessen), danach ~24 KB frei (Phase 0: 12,6 KB).
 - Sparpotenzial: `asic.cpp` .bss 5,5 KB (CPC Plus, unnötig).
 - **Linkerskript** (`rp/src/memmap_rp.ld`): frank-cpc markiert Z80, CRTC, PSG und
   I/O als `.time_critical.*` (→ RAM). Bei -O3 ist der Z80-Code allein ~104 KB.
@@ -80,6 +81,8 @@ Auf dem Gerät (Setup-Menü `C`), 250 MHz, CPC 664 am BASIC-Prompt, ohne AMSDOS:
 | crtc.cpp im RAM | 32 | 157 % | 186 % | 23,7 / 7,8 ms |
 | eigener CRTC, erste Fassung | 44,2 | 113 % | | 9,5 / ~13 ms |
 | eigener CRTC (Phase 1) | **50,0** | **47 %** | **56 %** | **1,9 / 7,6 ms** |
+| mit Bild, Umwandler pro Pixel | 50,0 | 78 % | 81 % | 8,5 ms |
+| mit Bild (Phase 2) | **50,0** | **44 %** | **47 %** | **1,8 ms** |
 
 Die erste Fassung des eigenen CRTC war langsam, weil GCC das Zeilenende in
 `crtc_cycle` eingebettet hatte: jeder Aufruf lud ~20 CRTC-Felder in einen
@@ -156,14 +159,49 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   Overscan-/Rupture-Tricks mancher Demos) gehen verloren. Spiele mit Rasterfarben pro
   Zeile funktionieren.
 
+## 6a. Bild zum ST (Phase 2, erledigt)
+
+- **Transport** (`rp/src/cpc/cpcscreen.c`, Layout `cpcwindow.h`): der CRTC ruft für
+  jede der 200 Fensterzeilen am Zeilenanfang einen Hook, `cpchost.c` hängt
+  `cpcscreen_postLine` ein (Inter-Core-FIFO, inline, aus dem RAM). Core 0 wandelt
+  im FIFO-Interrupt direkt aus dem CPC-RAM in ST-Bitplanes mit Zeilenstempel um;
+  das Frame-Ende geht durch denselben FIFO.
+- **Fenster** (ab `APP_FREE`): Bild 32.000 B, FRAME, REZ (0 Low, 1 Mid), Palette,
+  Stempel 400 B, YM 12 B (stumm), QUIT, BOOT_ID.
+- **Modi:** MODE 0/1 → ST Low-Res (MODE 0 Pixel doppelt). Ein Frame nur aus MODE 2 →
+  ST Mid-Res (640 Pixel, Entscheidung aus dem Vorframe); in einem Low-Res-Frame zeigt
+  ein MODE-2-Pixelpaar als ein Pixel (gesetzt, wenn eines gesetzt ist). Die
+  Zeilenlage folgt R2 (`CPCVIDEO_STANDARD_HSYNC` 46 = Spalte 0), Zeichen außerhalb
+  von R1 sind Rand.
+- **Farben:** CPC-Stufen 0/50/100 % → ST 0/4/7. ST-Farbe 0 (= ST-Rand) ist der
+  CPC-Rand, die übrigen 15 (Mid: 3) die meistgenutzten Hardwarefarben des Vorframes
+  (Low-Res: Zahl der Zeilen, die eine Farbe nutzen; Mid-Res: Pixel). Farben, die im
+  Satz bleiben, behalten ihren Index. Rasterfarben sind exakt, solange ein Frame ≤ 16
+  Farben nutzt.
+- **Tempo:** Die erste Fassung wandelte Pixel für Pixel (~30 µs pro Zeile). Core 1
+  meldet die Zeilen schneller als Echtzeit, der FIFO (8 Plätze) lief voll und core 1
+  wartete: Last 78 %, „CRTC“ 8,5 ms (die Messung enthält die Hooks). Jetzt baut der
+  Umwandler pro Modus und Stiftfarben eine Tabelle Byte → Bitplane-Bits der 4 Pixel
+  (nur bei Änderung neu), ein Byte kostet zwei Tabellenzugriffe.
+- **Viewer** `target/atarist/src/userfw.s` vom 800XL: läuft aus dem ST-RAM, zwei eigene
+  Bildschirme, kopiert nur gestempelte Zeilen, setzt im VBL Auflösung und Palette,
+  ACIA-Handler schickt die Tastenmatrix (`CPCINPUT_CMD` $6401), YM-Register im VBL.
+  Ohne den Trick mit dem unteren Rand (der CPC hat 200 Zeilen). Verlassen mit F10
+  (`cpcinput.c` zählt QUIT hoch), Boot-ID → ST-Reset ins Setup-Menü nach RP-Neustart.
+  BOOT.BIN 4.160 Byte.
+- **Prüfen auf dem PC:** `cpctest` lässt den Umwandler laufen und dekodiert das Fenster
+  (640×200); der fünfte Parameter tippt Text über die CPC-Tastaturmatrix. BASIC-Start,
+  `MODE 0`/`BORDER`/`INK`, `MODE 2` und `PEN`/`INK` in MODE 1 sind (auf ST-Stufen
+  gerundet) pixelgleich mit `cpctest_ref`. Auf dem Gerät: Startbild korrekt, F10 geht
+  zum Desktop. MODE 0/2 auf dem Gerät erst mit Tastatur (Phase 3).
+
 ## 7. Phasenplan
 
 0. **Machbarkeit** – erledigt: Kern auf core 1, ROMs von SD in Flash, Messung im Menü
    `C`, Text-Erkennung des MODE-1-Bildschirms (`cpcmachine_getTextRow`), Host-Test.
 1. **Eigener CRTC/Gate Array** pro Zeile (Abschnitt 6) – erledigt, 50 fps bei 47 %
    Last.
-2. **Bild zum ST:** Viewer aus C64/800XL übernehmen (`target/atarist/src/userfw.s`),
-   CPC-Palette (27 Farben, 3 Stufen je Kanal) → ST-Palette (0/3/7 von 7), Modi.
+2. **Bild zum ST** (Abschnitt 6a) – erledigt, 50 fps bei 44 % Last.
 3. **Eingabe:** ST-Tastatur → CPC-Matrix (`keyboard_matrix[16]`, Zeile 9 Joystick),
    COPY/CLR/f0–f9 belegen.
 4. **Discs:** Track-Cache statt `t_drive` im RAM (Patch oder eigene Disk-Schicht),

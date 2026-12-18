@@ -43,7 +43,12 @@ typedef struct {
   uint8_t mode;   // screen mode 0..3
   uint8_t width;  // characters displayed (R1), 0 for a border line
   uint8_t pal;    // index into CpcVideoFrame.palettes
+  uint8_t hsync;  // R2: where HSYNC starts, which places the line on screen
 } CpcVideoLine;
+
+// The character position of HSYNC with the firmware's settings: with it,
+// character 0 is at the left edge of the usual 40-character picture.
+#define CPCVIDEO_STANDARD_HSYNC 46
 
 typedef struct {
   CpcVideoLine lines[CPCVIDEO_LINES];
@@ -51,6 +56,13 @@ typedef struct {
   uint8_t palettes[CPCVIDEO_PALETTES][17];
   uint32_t frames;  // frames completed so far
 } CpcVideoFrame;
+
+// Core 1 calls these as it records, if set: lineHook with the window line
+// (0..CPCVIDEO_LINES-1) just recorded, at the start of that line, and
+// frameHook when a frame is complete.
+typedef void (*CpcVideoLineHook)(int line);
+typedef void (*CpcVideoFrameHook)(void);
+void cpcvideo_setHooks(CpcVideoLineHook lineHook, CpcVideoFrameHook frameHook);
 
 // The frame being recorded. Lines not reached this frame keep the
 // previous frame's contents.

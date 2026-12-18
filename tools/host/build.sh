@@ -18,9 +18,12 @@ for f in cpcmachine cpccrtc; do
   g++ "${FLAGS[@]}" -Wall -c "$ROOT/rp/src/cpc/$f.cpp" -o "$OUT/$f.o"
 done
 g++ "${FLAGS[@]}" -Wall -c "$HERE/refglue.cpp" -o "$OUT/refglue.o"
+gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
+    -c "$ROOT/rp/src/cpc/cpcscreen.c" -o "$OUT/cpcscreen.o"
 COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine}.o)
 WRAP=-Wl,--wrap=_Z10crtc_cyclei
-g++ "${FLAGS[@]}" -Wall "$HERE/cpctest.cpp" "${COMMON[@]}" "$OUT/cpccrtc.o" \
+g++ "${FLAGS[@]}" -Wall -DCPC_HOST_TEST "$HERE/cpctest.cpp" "${COMMON[@]}" \
+    "$OUT/cpccrtc.o" "$OUT/cpcscreen.o" \
     $WRAP -o "$OUT/cpctest"
 g++ "${FLAGS[@]}" -Wall -DCPCTEST_REF "$HERE/cpctest.cpp" "${COMMON[@]}" \
     "$OUT/crtc.o" "$OUT/refglue.o" $WRAP -o "$OUT/cpctest_ref"

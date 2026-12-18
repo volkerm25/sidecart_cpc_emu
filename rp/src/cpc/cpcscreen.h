@@ -1,0 +1,68 @@
+/**
+ * File: cpcscreen.h
+ * Description: Turns the CPC picture that the CRTC records (cpccrtc.h) into
+ * an ST screen in the cartridge window (layout in cpcwindow.h), from which
+ * the ST copies the lines that changed.
+ * License: GPL v3
+ *
+ * Lines: the 200 lines of the recorded window, 40 characters each (where
+ * R2 puts them; characters outside R1 and border lines show the border).
+ * MODE 1 (320 pixels, 4 pens) maps 1:1 onto ST low resolution, MODE 0
+ * (160 pixels, 16 pens) with each pixel twice. A frame whose displayed
+ * lines are all MODE 2 (640 pixels, 2 pens) goes to ST medium resolution;
+ * in a low-resolution frame a MODE 2 pixel pair shows as one pixel, set
+ * when either is.
+ *
+ * Colours: the CPC's 27 have levels 0, 50 and 100 % per channel; the ST's
+ * are 0, 4 and 7 of 7. ST colour 0, which is also the ST's border, is the
+ * CPC's border; the other 15 (3 in medium resolution) are the colours the
+ * last frame used most (counted in the lines that use them; in medium
+ * resolution in pixels), so a frame with no more colours
+ * than that, palette changes between lines included, shows exactly. A
+ * colour that stays in the set keeps its index, so a stable picture keeps
+ * its lines; a colour left out shows as the nearest one in the set.
+ *
+ * Protocol: the ST keeps, per screen buffer of its own, the FRAME value it
+ * last copied, and copies a line again when (int16_t)(stamp - copied) > 0.
+ * A line changed while the ST copies it carries a stamp newer than the
+ * FRAME the ST read before copying, so the ST takes it again on its next
+ * pass. The palette and resolution published with a frame are the ones its
+ * lines were converted with.
+ */
+
+#ifndef CPCSCREEN_H
+#define CPCSCREEN_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Core 0: clear the screen area, mark every line as changed, silence the
+// YM2149 registers. Call before core 1 starts.
+void cpcscreen_init(void);
+
+// Convert window line 0..199 from the recorded picture and the CPC's RAM.
+void cpcscreen_convertLine(int line);
+
+// The frame is complete: publish it with its palette and resolution, and
+// pick those for the next one.
+void cpcscreen_frameEnd(void);
+
+#ifndef CPC_HOST_TEST
+// Core 0: convert what core 1 posts, from the inter-core FIFO's interrupt.
+// Start after core 1 has been launched (the launch uses the FIFO); stop
+// before core 1 is reset.
+void cpcscreen_startConverter(void);
+void cpcscreen_stopConverter(void);
+
+// Core 1: post a line or the end of a frame (the CRTC's hooks). Waits only
+// while the FIFO is full.
+void cpcscreen_postLine(int line);
+void cpcscreen_postFrameEnd(void);
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // CPCSCREEN_H

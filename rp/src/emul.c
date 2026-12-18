@@ -16,6 +16,7 @@
 #include "chandler.h"
 #include "commemul.h"
 #include "cpchost.h"
+#include "cpcinput.h"
 #include "cpcmachine.h"
 #include "cpcroms.h"
 #include "constants.h"
@@ -541,6 +542,10 @@ void emul_start() {
   }
 #endif
 
+  // A new boot number, before the ST can read the window: a viewer left
+  // running on the ST sees it change and resets the ST into the menu.
+  cpcinput_publishBootId();
+
   // Initialize the cartridge ROM4 read engine. ROM4 reads are served entirely
   // by chained DMAs feeding the PIO TX FIFO — no CPU/IRQ involvement.
   // Without this engine the cartridge image is unreadable from the m68k,
@@ -560,6 +565,7 @@ void emul_start() {
   }
   chandler_init();
   chandler_addCB(term_command_cb);
+  cpcinput_init();
 
   // After this point, the remote computer can execute the code
 

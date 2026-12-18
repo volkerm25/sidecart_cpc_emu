@@ -73,6 +73,8 @@ static uint32_t adjustLines;
 static uint32_t monitorLine;  // lines since the frame began (the monitor)
 static bool paletteChanged;
 static uint8_t paletteCount;  // palettes recorded this frame
+static CpcVideoLineHook lineHook;
+static CpcVideoFrameHook frameHook;
 
 // cap32.cpp calls this on every write to an ink. The palette is taken at
 // the start of the next line.
@@ -115,6 +117,12 @@ void crtc_reset() {
 }
 
 const CpcVideoFrame *cpcvideo_frame(void) { return &video; }
+
+void cpcvideo_setHooks(CpcVideoLineHook newLineHook,
+                       CpcVideoFrameHook newFrameHook) {
+  lineHook = newLineHook;
+  frameHook = newFrameHook;
+}
 
 // ---------------------------------------------------------------------------
 // The raster
@@ -166,6 +174,8 @@ static inline void recordLine() {
   line->mode = (uint8_t)GateArray.scr_mode;
   line->width = display ? CRTC.registers[1] : 0;
   line->pal = (uint8_t)(paletteCount - 1);
+  line->hsync = CRTC.registers[2];
+  if (lineHook != nullptr) lineHook((int)index);
 }
 
 // The end of a scanline: the CRTC's vertical counters, then the monitor.
@@ -206,6 +216,7 @@ static void endLine() {
     paletteCount = 0;
     video.frames++;
     VDU.frame_completed = 1;
+    if (frameHook != nullptr) frameHook();
   }
   recordLine();
 }

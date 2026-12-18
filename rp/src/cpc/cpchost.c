@@ -1,8 +1,8 @@
 /**
  * File: cpchost.c
- * Description: Runs the CPC on core 1 (see cpchost.h). Phase 0: no
- * picture, sound or input reaches the ST yet; the host only paces the core
- * to the CPC's frame rate and measures how long frames take.
+ * Description: Runs the CPC on core 1 (see cpchost.h): paces the core to
+ * the CPC's frame rate, measures how long frames take, and hands the
+ * picture's lines to core 0 (cpcscreen). No sound or input yet.
  * License: GPL v3
  */
 
@@ -10,8 +10,10 @@
 
 #include <string.h>
 
+#include "cpccrtc.h"
 #include "cpcmachine.h"
 #include "cpcroms.h"
+#include "cpcscreen.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/systick.h"
 #include "pico/multicore.h"
@@ -94,11 +96,15 @@ bool cpchost_start(void) {
   // No disc drives yet (cpcmachine.cpp): without AMSDOS nothing reaches the
   // FDC. The ROM stays in flash for later.
   roms.amsdos = NULL;
+  cpcscreen_init();
+  cpcvideo_setHooks(cpcscreen_postLine, cpcscreen_postFrameEnd);
   multicore_launch_core1(core1Main);
+  cpcscreen_startConverter();
   return true;
 }
 
 void cpchost_stop(void) {
+  cpcscreen_stopConverter();
   multicore_reset_core1();
   hostRunning = false;
 }

@@ -3,11 +3,15 @@
  * Description: Runs the CPC 664 (cpcmachine + the Caprice32 core) on the PC,
  * without hardware: prints the speed, the raster's timing (interrupts and
  * frames, in CPC microseconds), the Z80's state and the text screen, and
- * writes the last frame as a PPM picture (320x200, half the CPC's
- * horizontal resolution).
+ * writes the last frame as a PPM picture: cpctest the ST screen that
+ * cpcscreen.c leaves in the cartridge window, decoded (640x200, a low
+ * resolution pixel twice), cpctest_ref Caprice32's own rendering (320x200,
+ * half the CPC's horizontal resolution).
  * License: GPL v3
  *
- *   cpctest <cpc664.rom> [frames] [out.ppm] [amsdos.rom]
+ *   cpctest <cpc664.rom> [frames] [out.ppm] [amsdos.rom|-] [text]
+ *
+ * text is typed from frame 100 on, one key every 6 frames; '|' is Return.
  *
  * Built twice (build.sh): cpctest with the firmware's line-based CRTC,
  * cpctest_ref (CPCTEST_REF) with Caprice32's own, for comparison.
@@ -28,10 +32,14 @@
 void refglue_init(void (*hook)(int, const uint8_t *));
 #else
 #include "cpccrtc.h"
+#include "cpcscreen.h"
+#include "cpcwindow.h"
+uint8_t cpctest_window[0x10000];
 #endif
 
 extern t_z80regs z80;
 extern t_VDU VDU;
+extern byte keyboard_matrix[16];
 
 // The CPC's 27 colours by hardware colour number (0-31, with duplicates).
 static const uint32_t kRgb[32] = {
@@ -95,45 +103,81 @@ static void takeLine(int line, const uint8_t *pixels) {
   std::memcpy(frame[line], pixels, 320);
 }
 #else
-// Pen of pixel p of a byte in mode 0 (2 pixels), 1 (4) or 2 (8).
-static int pen(uint8_t b, int mode, int p) {
-  switch (mode) {
-    case 0: {
-      int s = 1 - p;  // pixel 0: bits 7,3,5,1; pixel 1: bits 6,2,4,0
-      return ((b >> (6 + s)) & 1) | (((b >> (2 + s)) & 1) << 1) |
-             (((b >> (4 + s)) & 1) << 2) | (((b >> s) & 1) << 3);
-    }
-    case 1:
-      return ((b >> (7 - p)) & 1) | (((b >> (3 - p)) & 1) << 1);
-    default:
-      return (b >> (7 - p)) & 1;
-  }
+static uint16_t windowWord(unsigned offset) {
+  return *(const uint16_t *)(cpctest_window + offset);
 }
 
-// The recorded window, as the host would draw it: 8 pixels a character.
-static void renderFrame() {
-  const CpcVideoFrame *v = cpcvideo_frame();
-  const uint8_t *ram = cpcmachine_ram();
-  for (int y = 0; y < CPCVIDEO_LINES; y++) {
-    const CpcVideoLine *line = &v->lines[y];
-    const uint8_t *pal = v->palettes[line->pal];
-    std::memset(frame[y], pal[16], 320);
-    for (int i = 0; i < 2 * line->width && i < 80; i++) {
-      uint8_t b = ram[cpcvideo_byteAddr(line, i)];
-      uint8_t *out = frame[y] + 4 * i;
-      for (int x = 0; x < 4; x++) {
-        switch (line->mode) {
-          case 0: out[x] = pal[pen(b, 0, x >> 1)]; break;
-          case 1: out[x] = pal[pen(b, 1, x)]; break;
-          default: out[x] = pal[pen(b, 2, 2 * x)]; break;
+// The ST screen in the window, as the ST would show it.
+static void writeStScreen(FILE *f) {
+  unsigned rez = windowWord(CPCWINDOW_REZ_OFFSET);
+  uint32_t rgb[16];
+  for (int i = 0; i < 16; i++) {
+    uint16_t w = windowWord(CPCWINDOW_PALETTE_OFFSET + 2 * i);
+    rgb[i] = (((w >> 8) & 7u) * 255 / 7) << 16 | (((w >> 4) & 7u) * 255 / 7) << 8 |
+             ((w & 7u) * 255 / 7);
+  }
+  std::fprintf(f, "P6\n640 200\n255\n");
+  for (int y = 0; y < 200; y++) {
+    unsigned line = CPCWINDOW_SCREEN_OFFSET + y * CPCWINDOW_LINE_BYTES;
+    for (int x = 0; x < 640; x++) {
+      unsigned index;
+      if (rez == 0) {
+        int px = x / 2;
+        unsigned group = line + (px / 16) * 8;
+        index = 0;
+        for (int p = 0; p < 4; p++) {
+          index |= ((windowWord(group + 2 * p) >> (15 - px % 16)) & 1u) << p;
         }
+      } else {
+        unsigned group = line + (x / 16) * 4;
+        index = ((windowWord(group) >> (15 - x % 16)) & 1u) |
+                (((windowWord(group + 2) >> (15 - x % 16)) & 1u) << 1);
       }
+      uint32_t c = rgb[index];
+      uint8_t px[3] = {(uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c};
+      std::fwrite(px, 1, 3, f);
     }
   }
 }
 #endif
 
 // ---------------------------------------------------------------------------
+// Typing: the CPC's keyboard matrix, line * 8 + bit, for the characters
+// the tests need. Shift is line 2, bit 5.
+// ---------------------------------------------------------------------------
+
+static int matrixKey(char c, bool *shift) {
+  static const char *kLines[10] = {
+      "", "", "\x01[|]\x01\x01\\", "^-@P;:/.", "09OILKM,",
+      "87UYHJN ", "65RTGFBV", "43EWSDCX", "12\x01Q\x01A\x01Z", ""};
+  *shift = false;
+  if (c == '"') {
+    *shift = true;
+    c = '2';
+  }
+  for (int line = 0; line < 10; line++) {
+    for (int bit = 0; kLines[line][bit] != '\0'; bit++) {
+      if (kLines[line][bit] == c) return line * 8 + bit;
+    }
+  }
+  return -1;
+}
+
+// Called before each frame: hold each character for 3 frames, release it
+// for 3.
+static void typeText(const char *text, int frame) {
+  std::memset(keyboard_matrix, 0xff, sizeof(keyboard_matrix));
+  if (text == nullptr || frame < 100) return;
+  int step = (frame - 100) / 3;
+  if (step % 2 != 0) return;
+  size_t i = (size_t)step / 2;
+  if (i >= std::strlen(text)) return;
+  bool shift;
+  int key = matrixKey(text[i], &shift);
+  if (key < 0) return;
+  keyboard_matrix[key / 8] &= (byte)~(1u << (key % 8));
+  if (shift) keyboard_matrix[2] &= (byte)~(1u << 5);
+}
 
 static std::vector<uint8_t> readFile(const char *path) {
   std::vector<uint8_t> data;
@@ -161,7 +205,7 @@ int main(int argc, char **argv) {
   }
   int frames = argc > 2 ? std::atoi(argv[2]) : 150;
   std::vector<uint8_t> amsdos;
-  if (argc > 4) {
+  if (argc > 4 && std::strcmp(argv[4], "-") != 0) {
     amsdos = readFile(argv[4]);
     if (amsdos.size() != 16384) {
       std::fprintf(stderr, "%s: want 16384 bytes\n", argv[4]);
@@ -174,10 +218,17 @@ int main(int argc, char **argv) {
   cpcmachine_init(&roms);
 #ifdef CPCTEST_REF
   refglue_init(takeLine);
+#else
+  cpcscreen_init();
+  cpcvideo_setHooks(cpcscreen_convertLine, cpcscreen_frameEnd);
 #endif
 
   auto t0 = std::chrono::steady_clock::now();
-  for (int i = 0; i < frames; i++) cpcmachine_frame();
+  const char *text = argc > 5 ? argv[5] : nullptr;
+  for (int i = 0; i < frames; i++) {
+    typeText(text, i);
+    cpcmachine_frame();
+  }
   auto t1 = std::chrono::steady_clock::now();
   double us = std::chrono::duration<double, std::micro>(t1 - t0).count();
   std::printf("%d frames, %.1f us/frame on this PC\n", frames, us / frames);
@@ -201,11 +252,13 @@ int main(int argc, char **argv) {
   }
 
   if (argc > 3) {
-#ifndef CPCTEST_REF
-    renderFrame();
-#endif
     FILE *f = std::fopen(argv[3], "wb");
     if (f == nullptr) return 1;
+#ifndef CPCTEST_REF
+    writeStScreen(f);
+    std::fclose(f);
+    return 0;
+#endif
     std::fprintf(f, "P6\n320 200\n255\n");
     for (int y = 0; y < 200; y++) {
       for (int x = 0; x < 320; x++) {
