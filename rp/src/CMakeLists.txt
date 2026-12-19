@@ -195,6 +195,8 @@ target_sources(${PROJECT_NAME} PRIVATE ${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcinput.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpckeymap.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmenu.c
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcpages.c
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcplug.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcroms.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcscreen.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcsound.c)
@@ -222,8 +224,8 @@ endif()
 # Measurement: z80.cpp's calls of crtc_cycle(int) go through cpchost.c,
 # which counts the time spent in the CRTC.
 target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z10crtc_cyclei")
-# The Z80's OUTs go through cpcmachine.cpp, which maps the one page it has of
-# a 6128's second 64 KB.
+# The Z80's OUTs go through cpcmachine.cpp, which maps the pages of a
+# 6128's second 64 KB.
 target_link_options(${PROJECT_NAME} PRIVATE
     "-Wl,--wrap=_Z15z80_OUT_handler8reg_pairh")
 
@@ -407,7 +409,7 @@ add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
 # Measured: 13.1 KB of heap at the peak after boot and the menu commands.
 # The CPC emulator needs the RAM: 20 KB, still half as much again as the
 # measured peak (Wi-Fi stays off).
-set(CPC_HEAP_SIZE 0x5000)
+set(CPC_HEAP_SIZE 0x4E00)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_USE_STACK_GUARDS=1

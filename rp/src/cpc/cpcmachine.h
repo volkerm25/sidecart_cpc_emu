@@ -34,6 +34,12 @@ uint8_t *cpcmachine_ram(void);
 // Cold-start a CPC 664 with 64 KB RAM.
 void cpcmachine_init(const CpcMachineRoms *roms);
 
+// Plug count ROMs of 16 KB into the expansion ROM numbers from 1 on (0: take
+// all out). They must stay where they are. The CPC must be stopped and then
+// reset: its firmware looks for ROMs only then.
+#define CPCMACHINE_PLUG_ROMS 4
+void cpcmachine_plugRoms(const uint8_t *const roms[], int count);
+
 // Reset the CPC, as its power switch would (the RAM is cleared).
 // Core 1, between frames.
 void cpcmachine_reset(void);
@@ -47,7 +53,11 @@ typedef bool (*CpcStateIo)(void *data, unsigned size);
 // which a saved state cannot hold.
 bool cpcmachine_canSaveState(void);
 
-// Core 1 stopped between two frames: write the state through io, or read
+// The bytes of a saved state, without the pages of a 6128's second 64 KB
+// that the program has used: 16 KB each, at its end.
+unsigned cpcmachine_stateSize(void);
+
+// Core 0, core 1 stopped between two frames: write the state through io, or read
 // one that was written so. False if io failed; after a failed load the
 // machine holds part of the state and needs a reset. The disc itself is not
 // part of it: insert it before loading.

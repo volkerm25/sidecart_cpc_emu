@@ -20,6 +20,7 @@
 #include "cpcinput.h"
 #include "cpcmenu.h"
 #include "cpcmachine.h"
+#include "cpcpages.h"
 #include "cpcroms.h"
 #include "constants.h"
 #include "debug.h"
@@ -144,6 +145,7 @@ static void emul_serviceFor(uint32_t ms) {
   while (absolute_time_diff_us(get_absolute_time(), until) > 0) {
     chandler_loop();
     cpcdisk_poll();
+    cpcpages_poll();
   }
 }
 
@@ -730,6 +732,7 @@ void emul_start() {
     chandler_loop();
     // The CPC's disc drive (core 1 waits for its tracks) and file menu.
     cpcdisk_poll();
+    cpcpages_poll();
     cpcinput_poll();
     cpcmenu_poll();
     if (chandler_consumeStBoot()) {

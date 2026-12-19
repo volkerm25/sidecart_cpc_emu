@@ -3,12 +3,13 @@
  * Description: The file menu over the CPC picture (see cpcmenu.h).
  * License: GPL v3
  *
- * The list shows the files in CPC_FOLDER that end in .dsk, sorted by name
+ * The list shows the files in CPC_FOLDER that end in .dsk (discs) and .rom
+ * (expansion ROMs, which RETURN plugs in and starts), sorted by name
  * (case ignored), a page at a time. The names are read when the menu
  * opens, into one heap block that is freed when it closes.
  *
  * F7 saves the running CPC to STATE_FOLDER, one file per game, named after
- * the disc it was started from, and F8 loads it, with the disc that was in
+ * the disc or ROM it was started from, and F8 loads it, with the disc that was in
  * drive A. A message over the picture says what happened.
  */
 
@@ -60,16 +61,22 @@ static int selected;   // index of the chosen file
 // menu is closed).
 static char **names;
 static char message[COLS + 1];
-// The disc the running game was started from and the one in drive A, as
+// The file the running game was started from and the disc in drive A, as
 // files in CPC_FOLDER; "" for none.
 static char gameName[CPCHOST_NAME_SIZE];
 static char insertedName[CPCHOST_NAME_SIZE];
 static bool statusShown;  // a message is over the picture
 static absolute_time_t statusUntil;
 
-static bool isDisc(const char *name) {
+static bool endsIn(const char *name, const char *extension) {
   size_t n = strlen(name);
-  return n >= 4 && strcasecmp(name + n - 4, ".dsk") == 0;
+  return n >= 4 && strcasecmp(name + n - 4, extension) == 0;
+}
+
+static bool isRom(const char *name) { return endsIn(name, ".rom"); }
+
+static bool isListed(const char *name) {
+  return endsIn(name, ".dsk") || isRom(name);
 }
 
 static void freeNames(void) {
@@ -92,7 +99,7 @@ static void scanFolder(int *count, size_t *bytes, char **into) {
   char *text = into ? (char *)(into + *count) : NULL;
   if (f_opendir(&dir, CPC_FOLDER) == FR_OK) {
     while (f_readdir(&dir, &info) == FR_OK && info.fname[0] != '\0') {
-      if ((info.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !isDisc(info.fname)) {
+      if ((info.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !isListed(info.fname)) {
         continue;
       }
       size_t len = strlen(info.fname) + 1;
@@ -131,11 +138,11 @@ static void render(void) {
   const char *rows[ROWS];
   memset(text, 0, sizeof(text));
   const char *disc = cpcdisk_name();
-  snprintf(text[0], COLS + 1, "Amstrad CPC 664 - discs in " CPC_FOLDER);
+  snprintf(text[0], COLS + 1, "Amstrad CPC 664 - files in " CPC_FOLDER);
   snprintf(text[1], COLS + 1, "Drive A: %.31s", disc ? disc : "empty");
   if (fileCount == 0) {
     snprintf(text[LIST_FIRST_ROW], COLS + 1,
-             " No .dsk files in " CPC_FOLDER);
+             " No .dsk or .rom files in " CPC_FOLDER);
   }
   for (int i = 0; i < LIST_ROWS && pageStart + i < fileCount; i++) {
     snprintf(text[LIST_FIRST_ROW + i], COLS + 1, " %.38s",
@@ -196,9 +203,30 @@ static const char *insertDisc(const char *name) {
   return error;
 }
 
+// Plug the chosen ROM in and start it.
+static void plugSelected(void) {
+  const char *name = names[selected];
+  if (strlen(name) >= sizeof(gameName)) {
+    snprintf(message, sizeof(message), "The file's name is too long.");
+    return;
+  }
+  const char *error = cpchost_plugRoms(name);
+  if (error != NULL) {
+    gameName[0] = '\0';  // the CPC is reset
+    snprintf(message, sizeof(message), "%.40s", error);
+    return;
+  }
+  strcpy(gameName, name);
+  closeMenu();
+}
+
 // Put the chosen disc into drive A; with run, reset the CPC and start it.
 static void insertSelected(bool run) {
   if (fileCount == 0) return;
+  if (isRom(names[selected])) {
+    plugSelected();
+    return;
+  }
   const char *error = insertDisc(names[selected]);
   if (error != NULL) {
     snprintf(message, sizeof(message), "%.40s", error);
@@ -207,6 +235,7 @@ static void insertSelected(bool run) {
   // Without RETURN it is the next disc of the game, unless there is none.
   if (run || gameName[0] == '\0') strcpy(gameName, insertedName);
   if (run) {
+    (void)cpchost_plugRoms(NULL);
     char line[CPCAUTOTYPE_MAX + 1];
     if (!cpcdisk_autorun(line, sizeof(line))) line[0] = '\0';
     cpchost_reset(line);
@@ -301,6 +330,8 @@ static void handleKey(uint8_t scancode) {
     case SC_E:
       cpcdisk_eject();
       insertedName[0] = '\0';
+      (void)cpchost_plugRoms(NULL);
+      if (isRom(gameName)) gameName[0] = '\0';
       snprintf(message, sizeof(message), "Drive A is empty.");
       break;
     case SC_R:

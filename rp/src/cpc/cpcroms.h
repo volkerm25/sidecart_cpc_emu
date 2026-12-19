@@ -34,6 +34,14 @@ extern "C" {
 // what to map.
 bool cpcroms_load(uint8_t *scratch, size_t scratchSize, CpcMachineRoms *roms);
 
+// Core 0, core 1 stopped in RAM: bring an expansion ROM from the file name in
+// CPC_FOLDER to flash if it is not there yet; of a set, whose files end in
+// _1.rom, _2.rom and so on, all. scratch (64 KB, CPCMACHINE_PLUG_ROMS ROMs)
+// is overwritten unless *scratchUsed stays false. Where they are goes to
+// roms and how many to count. NULL or why not (at most 40 characters).
+const char *cpcroms_plug(const char *name, uint8_t *scratch, bool *scratchUsed,
+                         const uint8_t *roms[CPCMACHINE_PLUG_ROMS], int *count);
+
 // What cpcroms_load found, for the setup menu: "664, AMSDOS", or why there
 // are no ROMs (at most 28 characters).
 const char *cpcroms_status(void);

@@ -14,12 +14,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cpcplug.h"
 #include "ff.h"
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 #include "pico/stdlib.h"
 
 extern uint8_t __cpcroms_flash_start[];
+extern uint8_t __cpcplug_flash_start[];
 
 #define ROM_SIZE 0x4000u
 #define OS_OFFSET 0x0000u
@@ -143,6 +145,69 @@ bool cpcroms_load(uint8_t *scratch, size_t scratchSize, CpcMachineRoms *roms) {
   }
   provide(roms, DESCRIPTOR);
   return true;
+}
+
+// The ROM in the file at path into rom. NULL or why not.
+static const char *readPlugRom(const char *path, uint8_t *rom) {
+  FIL file;
+  if (f_open(&file, path, FA_READ) != FR_OK) return "Cannot open the file.";
+  uint32_t size = (uint32_t)f_size(&file);
+  bool ok = size == CPCPLUG_ROM_SIZE ||
+            (size == CPCPLUG_HEADER_SIZE + CPCPLUG_ROM_SIZE &&
+             f_lseek(&file, CPCPLUG_HEADER_SIZE) == FR_OK);
+  bool read = ok && readAll(&file, rom, CPCPLUG_ROM_SIZE);
+  f_close(&file);
+  if (!ok) return "Not an expansion ROM of 16 KB.";
+  if (!read) return "Cannot read the file.";
+  return cpcplug_prepare(rom) ? NULL : "Not an expansion ROM.";
+}
+
+const char *cpcroms_plug(const char *name, uint8_t *scratch, bool *scratchUsed,
+                         const uint8_t *roms[CPCMACHINE_PLUG_ROMS],
+                         int *count) {
+  *scratchUsed = false;
+  *count = 0;
+  char path[192];
+  int len = snprintf(path, sizeof(path), CPC_FOLDER "/%s", name);
+  if (len < 6 || len >= (int)sizeof(path)) return "The file's name is too long.";
+  char *digit = path + len - 5;  // of NAME_1.rom
+  bool set = digit[-1] == '_' && *digit >= '1' &&
+             *digit <= '0' + CPCMACHINE_PLUG_ROMS;
+  if (set) {
+    *digit = '1';
+    set = f_stat(path, NULL) == FR_OK;
+    if (!set) *digit = name[strlen(name) - 5];  // the chosen one alone
+  }
+  int found = 0;
+  do {
+    if (found > 0) {
+      *digit = (char)('1' + found);
+      if (f_stat(path, NULL) != FR_OK) break;
+    }
+    *scratchUsed = true;
+    const char *error = readPlugRom(path, scratch + found * CPCPLUG_ROM_SIZE);
+    if (error != NULL) return error;
+    found++;
+  } while (set && found < CPCMACHINE_PLUG_ROMS);
+
+  for (uint32_t at = 0; at < found * CPCPLUG_ROM_SIZE;
+       at += FLASH_SECTOR_SIZE) {
+    const uint8_t *flash = __cpcplug_flash_start + at;
+    if (memcmp(flash, scratch + at, FLASH_SECTOR_SIZE) == 0) continue;
+    uint32_t offset = (uint32_t)(uintptr_t)flash - XIP_BASE;
+    uint32_t irq = save_and_disable_interrupts();
+    flash_range_erase(offset, FLASH_SECTOR_SIZE);
+    flash_range_program(offset, scratch + at, FLASH_SECTOR_SIZE);
+    restore_interrupts(irq);
+    if (memcmp(flash, scratch + at, FLASH_SECTOR_SIZE) != 0) {
+      return "Cannot write the flash.";
+    }
+  }
+  for (int i = 0; i < found; i++) {
+    roms[i] = __cpcplug_flash_start + i * CPCPLUG_ROM_SIZE;
+  }
+  *count = found;
+  return NULL;
 }
 
 const char *cpcroms_status(void) { return statusText; }

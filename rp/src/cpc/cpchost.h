@@ -54,6 +54,13 @@ void cpchost_setPaused(bool paused);
 // keyboard ("" or NULL: nothing; see cpcautotype.h).
 void cpchost_reset(const char *type);
 
+// Core 0, while the CPC is paused: plug the expansion ROM in the file name in
+// CPC_FOLDER in (its whole set, see cpcroms_plug), or with NULL take out the
+// ROMs that are in, if any. The CPC is then reset when it goes on, and starts
+// the ROM's program. Returns NULL or why not (at most 40 characters); the CPC
+// may be reset then too, since its RAM is used for reading.
+const char *cpchost_plugRoms(const char *name);
+
 // Core 0: save the running CPC to the file at path with discName, the name
 // of the disc image in drive A ("" for none), or load it from there. A file
 // that was there is replaced only once the new one is complete. NULL if it

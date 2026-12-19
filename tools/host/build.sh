@@ -30,9 +30,13 @@ gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpckeymap.c" -o "$OUT/cpckeymap.o"
 gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcautotype.c" -o "$OUT/cpcautotype.o"
+gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
+    -c "$ROOT/rp/src/cpc/cpcplug.c" -o "$OUT/cpcplug.o"
+gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
+    -c "$ROOT/rp/src/cpc/cpcpages.c" -o "$OUT/cpcpages.o"
 gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcsound.c" -o "$OUT/cpcsound.o"
-COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap,cpcdisk,cpcautotype}.o)
+COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap,cpcdisk,cpcautotype,cpcpages,cpcplug}.o)
 WRAP=-Wl,--wrap=_Z10crtc_cyclei,--wrap=_Z15z80_OUT_handler8reg_pairh
 g++ "${FLAGS[@]}" -Wall -DCPC_HOST_TEST "$HERE/cpctest.cpp" "${COMMON[@]}" \
     "$OUT/cpccrtc.o" "$OUT/cpcscreen.o" "$OUT/cpcsound.o" \

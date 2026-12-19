@@ -17,6 +17,8 @@
 #include "cpccrtc.h"
 #include "cpcdisk.h"
 #include "cpcmachine.h"
+#include "cpcpages.h"
+#include "cpcplug.h"
 #include "cpcroms.h"
 #include "cpcscreen.h"
 #include "cpcsound.h"
@@ -53,6 +55,13 @@ void __not_in_flash_func(__wrap__Z10crtc_cyclei)(int repeat) {
   uint32_t start = systick_hw->cvr;
   __real__Z10crtc_cyclei(repeat);
   crtcCycles += (start - systick_hw->cvr) & 0xFFFFFFu;
+}
+
+// In RAM: while it waits here, core 0 may write the flash (cpchost_plugRoms).
+static void __no_inline_not_in_flash_func(waitWhilePaused)(void) {
+  pausedNow = true;
+  while (pauseRequested) tight_loop_contents();
+  pausedNow = false;
 }
 
 // Measure the frame just emulated, then wait until its 19,968 us are up.
@@ -97,9 +106,7 @@ static void core1Main(void) {
   hostRunning = true;
   while (true) {
     if (pauseRequested) {
-      pausedNow = true;
-      while (pauseRequested) tight_loop_contents();
-      pausedNow = false;
+      waitWhilePaused();
       nextFrameUs = time_us_32();
     }
     if (resetRequested) {
@@ -141,10 +148,11 @@ void cpchost_setPaused(bool paused) {
   pauseRequested = paused;
   if (!paused || !hostRunning) return;
   // Core 1 stops between two frames. It may be waiting for a track
-  // meanwhile, which this serves.
-  absolute_time_t until = make_timeout_time_ms(200);
+  // or a page of memory meanwhile, which this serves.
+  absolute_time_t until = make_timeout_time_ms(1000);
   while (!pausedNow && absolute_time_diff_us(get_absolute_time(), until) > 0) {
     cpcdisk_poll();
+    cpcpages_poll();
   }
   // Let the converter take the lines core 1 posted before it stopped.
   while (multicore_fifo_rvalid()) tight_loop_contents();
@@ -155,6 +163,27 @@ void cpchost_reset(const char *type) {
   snprintf(resetType, sizeof(resetType), "%s", type != NULL ? type : "");
   __dmb();
   resetRequested = true;
+}
+
+const char *cpchost_plugRoms(const char *name) {
+  static int plugged;
+  if (name == NULL && plugged == 0) return NULL;
+  if (!pausedNow) return "The CPC does not stop.";
+  const uint8_t *plugRoms[CPCMACHINE_PLUG_ROMS];
+  int count = 0;
+  bool reset = true;
+  const char *error = NULL;
+  if (name != NULL) {
+    error = cpcroms_plug(name, cpcmachine_ram(), &reset, plugRoms, &count);
+  }
+  if (reset) {
+    char line[CPCAUTOTYPE_MAX + 1];
+    if (!cpcplug_command(plugRoms, count, line, sizeof(line))) line[0] = '\0';
+    cpcmachine_plugRoms(plugRoms, count);
+    plugged = count;
+    cpchost_reset(line);
+  }
+  return error;
 }
 
 // ---------------------------------------------------------------------------
@@ -171,16 +200,11 @@ typedef struct {
 } StateHeader;
 
 static FIL *stateFile;
-static uint32_t stateBytes;
-
-static bool stateCount(void *data, unsigned size) {
-  (void)data;
-  stateBytes += size;
-  return true;
-}
+static uint32_t stateBytes;  // written so far
 
 static bool stateWrite(void *data, unsigned size) {
   UINT done = 0;
+  stateBytes += size;
   return f_write(stateFile, data, size, &done) == FR_OK && done == size;
 }
 
@@ -202,6 +226,7 @@ static bool pauseForSaving(void) {
     while (frameCount == frames &&
            absolute_time_diff_us(get_absolute_time(), until) > 0) {
       cpcdisk_poll();
+      cpcpages_poll();
     }
   }
   return false;
@@ -221,12 +246,14 @@ const char *cpchost_saveState(const char *path, const char *discName) {
     f_unlink(STATE_TEMPORARY);
     return "Not saved: the disc is busy, try again";
   }
-  stateBytes = 0;
-  (void)cpcmachine_saveState(stateCount);
-  header.size = stateBytes;
   stateFile = &file;
-  bool ok =
-      stateWrite(&header, sizeof(header)) && cpcmachine_saveState(stateWrite);
+  bool ok = stateWrite(&header, sizeof(header));
+  stateBytes = 0;
+  ok = ok && cpcmachine_saveState(stateWrite);
+  // The header again, now that the size is known.
+  header.size = stateBytes;
+  ok = ok && f_lseek(&file, 0) == FR_OK &&
+       stateWrite(&header, sizeof(header));
   cpchost_setPaused(false);
   ok = (f_close(&file) == FR_OK) && ok;
   if (!ok) {
@@ -256,9 +283,9 @@ static const char *openState(const char *path, FIL *file,
     return "Not a saved state";
   }
   header->disc[CPCHOST_NAME_SIZE - 1] = '\0';
-  stateBytes = 0;
-  (void)cpcmachine_saveState(stateCount);  // the size this build reads
-  if (stateBytes != header->size) {
+  // The size this build reads, and up to four pages.
+  unsigned size = cpcmachine_stateSize();
+  if (header->size < size || (header->size - size) % CPCPAGES_BYTES != 0) {
     f_close(file);
     return "State from another version";
   }

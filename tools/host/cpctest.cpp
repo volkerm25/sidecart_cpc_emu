@@ -5,7 +5,7 @@
  * frames, in CPC microseconds), the Z80's state and the text screen, and
  * writes the last frame as a PPM picture (and cpctest the YM2149 registers
  * cpcsound.c publishes): cpctest the ST screen that
- * cpcscreen.c leaves in the cartridge window, decoded (640x200, a low
+ * cpcscreen.c leaves in the cartridge window, decoded (640x248, a low
  * resolution pixel twice), cpctest_ref Caprice32's own rendering (320x200,
  * half the CPC's horizontal resolution).
  * License: GPL v3
@@ -25,6 +25,9 @@
  * CPCTEST_STATE_FILE=name keeps the state there; with CPCTEST_STATE_LOAD=1
  * the program loads that file after frame n instead and runs on.
  *
+ * CPCTEST_ROMS=a.rom,b.rom plugs expansion ROMs in and types their command,
+ * as the file menu does.
+ *
  * Built twice (build.sh): cpctest with the firmware's line-based CRTC,
  * cpctest_ref (CPCTEST_REF) with Caprice32's own, for comparison.
  */
@@ -34,6 +37,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "cap32.h"
@@ -41,6 +45,7 @@
 #include "cpcdisk.h"
 #include "cpcmachine.h"
 #include "cpckeymap.h"
+#include "cpcplug.h"
 #include "z80.h"
 
 #ifdef CPCTEST_REF
@@ -55,6 +60,7 @@ uint8_t cpctest_window[0x10000];
 
 extern t_z80regs z80;
 extern t_VDU VDU;
+extern t_CRTC CRTC;
 
 // The CPC's 27 colours by hardware colour number (0-31, with duplicates).
 static const uint32_t kRgb[32] = {
@@ -131,8 +137,8 @@ static void writeStScreen(FILE *f) {
     rgb[i] = (((w >> 8) & 7u) * 255 / 7) << 16 | (((w >> 4) & 7u) * 255 / 7) << 8 |
              ((w & 7u) * 255 / 7);
   }
-  std::fprintf(f, "P6\n640 200\n255\n");
-  for (int y = 0; y < 200; y++) {
+  std::fprintf(f, "P6\n640 %d\n255\n", CPCWINDOW_LINES);
+  for (int y = 0; y < CPCWINDOW_LINES; y++) {
     unsigned line = CPCWINDOW_SCREEN_OFFSET + y * CPCWINDOW_LINE_BYTES;
     for (int x = 0; x < 640; x++) {
       unsigned index;
@@ -314,6 +320,34 @@ int main(int argc, char **argv) {
   cpcvideo_setHooks(cpcscreen_convertLine, cpcscreen_frameEnd);
 #endif
 
+  std::vector<std::vector<uint8_t>> plugs;
+  const uint8_t *plugRoms[CPCMACHINE_PLUG_ROMS];
+  int plugCount = 0;
+  if (const char *env = std::getenv("CPCTEST_ROMS")) {
+    for (std::string list = env; !list.empty();) {
+      size_t comma = list.find(',');
+      plugs.push_back(readFile(list.substr(0, comma).c_str()));
+      list = comma == std::string::npos ? "" : list.substr(comma + 1);
+    }
+    for (auto &plug : plugs) {
+      uint8_t *rom = plug.data() + plug.size() - CPCPLUG_ROM_SIZE;
+      if ((plug.size() != CPCPLUG_ROM_SIZE &&
+           plug.size() != CPCPLUG_HEADER_SIZE + CPCPLUG_ROM_SIZE) ||
+          plugCount == CPCMACHINE_PLUG_ROMS || !cpcplug_prepare(rom)) {
+        std::fprintf(stderr, "CPCTEST_ROMS: want up to 4 ROMs of 16 KB\n");
+        return 1;
+      }
+      plugRoms[plugCount++] = rom;
+    }
+    cpcmachine_plugRoms(plugRoms, plugCount);
+    cpcmachine_reset();
+    char line[CPCAUTOTYPE_MAX + 1];
+    if (cpcplug_command(plugRoms, plugCount, line, sizeof(line))) {
+      std::printf("ROM command: %.*s\n", (int)std::strlen(line) - 1, line);
+      cpcautotype_start(line);
+    }
+  }
+
   auto t0 = std::chrono::steady_clock::now();
   const char *text = argc > 5 ? argv[5] : nullptr;
   if (text != nullptr && std::strcmp(text, "-") == 0) text = nullptr;
@@ -401,6 +435,9 @@ int main(int argc, char **argv) {
               r.pc, r.sp, r.af, r.bc, r.de, r.hl, r.im, r.iff1);
   std::printf("MODE %u, screen at %04X\n", cpcmachine_screenMode(),
               cpcmachine_screenStart());
+  std::printf("CRTC");
+  for (int i = 0; i < 14; i++) std::printf(" %u", CRTC.registers[i]);
+  std::printf("\n");
 #ifndef CPCTEST_REF
   std::printf("YM (window):");
   for (int i = 0; i < 16; i++) {

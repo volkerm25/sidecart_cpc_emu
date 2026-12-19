@@ -27,9 +27,13 @@ MEMORY
     ROM_TEMP(rw) : ORIGIN = 0x10100000, LENGTH = 128k /* Store the 128KB ROM loaded here */
     /* The CPC's ROMs (cpc/cpcroms.c), copied from the SD card: OS, BASIC
        and AMSDOS (16 KB each), then a 4 KB descriptor sector. The top
-       52 KB of ROM_TEMP, whose image for the ST must end below it (see the
-       ASSERT after .rom_temp). */
+       52 KB of ROM_TEMP, whose image for the ST must end below these and the
+       expansion ROMs (see the ASSERT after .rom_temp). */
     CPCROMS_FLASH(r) : ORIGIN = 0x10113000, LENGTH = 52k
+
+    /* Expansion ROMs for the CPC (cpc/cpcroms.c), four of 16 KB, copied from
+       the SD card when one is chosen in the file menu. */
+    CPCPLUG_FLASH(r) : ORIGIN = 0x10103000, LENGTH = 64k
 
 /* This is the default flash space for the app if you don't need room to store data */
 /*    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 1152k  The first 1152kb available */
@@ -45,6 +49,7 @@ MEMORY
 }
 
 __cpcroms_flash_start = ORIGIN(CPCROMS_FLASH);
+__cpcplug_flash_start = ORIGIN(CPCPLUG_FLASH);
 
 ENTRY(_entry_point)
 
@@ -273,8 +278,8 @@ SECTIONS
         KEEP(*(.rom_temp))
         _rom_temp_end = .;
     } > ROM_TEMP
-    ASSERT(_rom_temp_end <= ORIGIN(CPCROMS_FLASH),
-           "The ST image in ROM_TEMP runs into CPCROMS_FLASH")
+    ASSERT(_rom_temp_end <= ORIGIN(CPCPLUG_FLASH),
+           "The ST image in ROM_TEMP runs into CPCPLUG_FLASH")
 
    .booster_app_flash :
     {
