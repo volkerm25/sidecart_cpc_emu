@@ -60,13 +60,17 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
     Phase 0, mit crtc.cpp: `.data` 24,7 KB, `commRing` bei 0x20008000). **Nur noch
     ~1,9 KB bis zur Klippe:** wächst `.data` über 0x20004000, rückt alles 16 KB höher.
     Der Umwandler ist deshalb mit -O2 gebaut (bei -O3 4 KB, über der Klippe).
-  - Seit 2026-12-19 dazu `page6` (16 KB, eine Seite des zweiten 64-KB-Blocks eines
-    6128): `.bss` bis 0x2002AC3C, Heap-Minimum auf 20 KB gesenkt, real ~21 KB. Die
-    Zahlen darunter sind von davor. `cpcmachine.cpp` fängt dafür jedes OUT des Z80 ab
-    (`--wrap` auf `z80_OUT_handler`) und blendet die Seite bei RAM-Konfiguration 6 in
-    &4000-&7FFF ein; alle anderen Konfigurationen wirken wie beim 664. The Great Giana
-    Sisters braucht nur diese Seite. Magnetic Scrolls' Spiele brauchen alle vier (und
-    das 6128-ROM: sie rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).
+  - Seit 2026-12-19 dazu `pageData` (16 KB, eine Seite des zweiten 64-KB-Blocks eines
+    6128): `.bss` bis 0x2002AEC4, `.data` bis 0x20003B50, Heap-Minimum auf 19,5 KB
+    gesenkt, real ~21 KB. Die Zahlen darunter sind von davor. `cpcmachine.cpp` fängt
+    dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seite
+    bei den RAM-Konfigurationen 4-7 in &4000-&7FFF ein; 1-3 wirken wie beim 664.
+  - Die drei anderen Seiten liegen in `/cpc/extra.ram` auf der SD-Karte (`cpcpages.c`).
+    Beim Wechsel wartet core 1, core 0 schreibt die alte Seite (nur wenn ihre Prüfsumme
+    sich geändert hat) und liest die neue. Gemessen im Host-Test: Tetris 95 benutzt alle
+    vier, im Spiel aber nur Seite 4. Programme, die ständig zwischen Seiten wechseln,
+    werden langsam. Magnetic Scrolls' Spiele brauchen zusätzlich das 6128-ROM (sie
+    rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).
   - `.bss` bis 0x20026C14 (Phase 4: +11 KB, Track-Puffer 8 KB, Track-Struktur,
     FatFs-Datei; darin `ram_shadow`, 64 KB CPC-RAM, die
     Zeilenaufzeichnung `video`, 1,7 KB, und die Tabellen des Umwandlers, ~4 KB).
@@ -119,9 +123,16 @@ stehen in denselben `t_CRTC`-Feldern, die die Registerschreibzugriffe in cap32.c
 benutzen (R7 startet VSYNC dort sofort). Ereignisse pro Zeile: HSYNC-Ende (R2+R3,
 Gate-Array-Zähler, Interrupt, Moduswechsel) und Zeilenende (R0). Das Frame endet
 wie bei Caprice32 per Monitor-Logik (VSYNC nach > 295 Zeilen, sonst nach 351).
-Aufgezeichnet werden 200 Zeilen ab Zeile 72 nach VSYNC-Beginn (`CPCVIDEO_FIRST_LINE`):
+Aufgezeichnet werden Zeilen ab Zeile 72 nach VSYNC-Beginn (`CPCVIDEO_FIRST_LINE`):
 CRTC-Adresse, Rasterzeile, Modus, Breite (R1, 0 = Rand) und ein Index auf bis zu 32
 Paletten-Schnappschüsse pro Frame (übernommen am Zeilenanfang).
+
+Seit v0.3.0 sind es 248 Zeilen, so viele zeigt der ST mit offenem unterem Rand (Abschnitt
+6a). Das Fenster folgt dem Bild (`fitWindow`): bleiben erste und letzte angezeigte Zeile 10
+Frames gleich und beginnt das Bild über Zeile 72, beginnt das Fenster dort (Arkanoid und
+Tetris 95 zeigen 256 Zeilen). Was nicht passt, fällt zu drei Vierteln unten weg. Endet ein
+Frame vor dem Fenster, folgen Randzeilen. Verworfen: hohe Bilder auf 200 Zeilen stauchen,
+Schriften wurden unleserlich.
 
 Geprüft auf dem PC (`tools/host/build.sh` baut `cpctest` mit dem eigenen und
 `cpctest_ref` mit Caprice32s CRTC; beide messen über `--wrap` Frame-Längen,
@@ -194,7 +205,9 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 - **Viewer** `target/atarist/src/userfw.s` vom 800XL: läuft aus dem ST-RAM, zwei eigene
   Bildschirme, kopiert nur gestempelte Zeilen, setzt im VBL Auflösung und Palette,
   ACIA-Handler schickt die Tastenmatrix (`CPCINPUT_CMD` $6401), YM-Register im VBL.
-  Ohne den Trick mit dem unteren Rand (der CPC hat 200 Zeilen). Verlassen mit F10
+  Seit v0.3.0 mit offenem unterem Rand, wie beim 800XL: Timer B zählt die Zeilen des
+  Shifters, am Ende von Zeile 199 schaltet der Handler kurz auf 60 Hz (`ovs_timerb`).
+  Bei 60 Hz bleibt es bei 200 Zeilen. Verlassen mit F10
   (`cpcinput.c` zählt QUIT hoch), Boot-ID → ST-Reset ins Setup-Menü nach RP-Neustart.
   BOOT.BIN 4.160 Byte.
 - **Prüfen auf dem PC:** `cpctest` lässt den Umwandler laufen und dekodiert das Fenster
@@ -252,7 +265,7 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 - **Schreibgeschützt:** `write_protected = 1`; Schreiben/Formatieren enden im FDC mit
   „not writable“. Laufwerk B bleibt leer.
 - **Menü** (`cpcmenu.c`, wie 800XL): F10 pausiert core 1 zwischen zwei Frames
-  (`cpchost_setPaused`, bedient dabei offene Track-Wünsche), zeigt `.dsk` aus `/cpc`
+  (`cpchost_setPaused`, bedient dabei offene Track-Wünsche), zeigt `.dsk` und `.rom` aus `/cpc`
   als Text mit dem CPC-Zeichensatz (`cpcscreen_showText`: Low-Res, Farbe 1 auf 0,
   eigener Frame-Stempel; der nächste CPC-Frame überschreibt es, weil die Zeilen sich
   unterscheiden). RETURN: einlegen, Reset, Autostart; SPACE: nur einlegen; E, R, Q,
@@ -299,7 +312,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 
 - F7 sichert den ganzen CPC nach `/cpc/states/<Disc-Image>.cps`, F8 lädt ihn, wie beim
   800XL. `cpcmenu.c` (Tasten, Name des Spiels, Meldung), `cpchost.c` (Datei: Kopf mit
-  Kennung, Größe und Name der eingelegten Disc, dann ~82 KB Zustand),
+  Kennung, Größe und Name der eingelegten Disc, dann ~66 KB Zustand und 16 KB je
+  benutzter Seite des zweiten 64-KB-Blocks),
   `cpcmachine.cpp` `transferState` (eine Feldliste für beide Richtungen),
   `cpccrtc.cpp` `cpcvideo_state`. Keine Zeiger in der Datei; sie ist ein Abbild der
   Strukturen: ändern diese sich, passt die Größe nicht mehr („State from another
@@ -311,6 +325,21 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   hellsten und der dunkelsten Farbe der Palette.
 - Test auf dem PC: `CPCTEST_STATE=n cpctest …` sichert nach Frame n, läuft weiter, lädt
   und vergleicht RAM, Register, Bild und Ton nach denselben Frames.
+
+## 6f. Erweiterungs-ROMs
+
+- RETURN auf einer `.rom`-Datei im Dateimenü: `cpchost_plugRoms` liest die Datei (16 KB,
+  mit oder ohne 128 Byte AMSDOS-Kopf) und ihre Geschwister `_1`…`_4` in das RAM des
+  angehaltenen CPC, schreibt geänderte Sektoren nach `CPCPLUG_FLASH` (0x10103000, 64 KB)
+  und steckt sie auf die ROM-Nummern ab 1. Dann Reset; `cpcplug_command` sucht in der
+  Namenstabelle das einzige tippbare Kommando, `cpcautotype` tippt es.
+- core 1 wartet während einer Pause in einer Funktion im RAM (`waitWhilePaused`), deshalb
+  darf core 0 dann den Flash schreiben.
+- Pacmania und Rick Dangerous sind mit ROM-GEN 1.16 gemacht. Deren Lader springt für ein
+  BASIC-Programm in die Ausführungsschleife des BASIC-ROMs; für den 664 steht dort &DD65
+  statt &DE65 (dorthin springen RUN und GOTO). `cpcplug_prepare` ändert das Byte und die
+  Prüfsumme im letzten Byte.
+- Test auf dem PC: `CPCTEST_ROMS=a_1.rom,a_2.rom cpctest …`.
 
 ## 7. Phasenplan
 
@@ -332,6 +361,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
    die CPC-URL in `merge_apps.py` von `TEST_SOURCES` nach `SOURCES` verschieben.
 7. **v0.2.0** – Spielstände (Abschnitt 6e), eine 6128-Speicherseite (Abschnitt 4),
    R6 wie beim echten CRTC, Autostart von BASIC-Programmen ohne Endung.
+8. **v0.3.0** – Erweiterungs-ROMs (Abschnitt 6f), alle vier 6128-Seiten (Abschnitt 4),
+   hohe Bilder (Abschnitt 6).
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 

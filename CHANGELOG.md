@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.0 (2026-12-19) - release
+
+Expansion ROMs, programs that need 128 KB, and tall pictures.
+
+- **Expansion ROMs.** The F10 menu lists the `.rom` files in `/cpc` too.
+  Return plugs one in, resets the CPC and starts the ROM's program. Parts
+  named `_1.rom`, `_2.rom` and so on (up to four) go in together. ROMs
+  that ROM-GEN makes of games have a wrong address for the 664 in them;
+  it is corrected as they are read.
+- **All 64 KB of the CPC 6128's extra memory** instead of one page. One
+  16 KB page is in the RP2040's memory, the others in a file on the SD
+  card, `/cpc/extra.ram`. Tetris 95 runs.
+- **248 lines instead of 200**: the viewer opens the ST's bottom border
+  with MFP Timer B. Games that display more than 200 lines, such as
+  Arkanoid, lost the top and the bottom; now the picture starts where theirs
+  does. For the others the CPC's bottom border shows there. An ST at 60 Hz
+  keeps its 200 lines.
+- States saved with v0.2.0 do not load any more ("State from another
+  version"). New ones are smaller for games that use 64 KB.
+
 ## v0.2.0 (2026-12-19) - release
 
 Saved games, and more discs that start and show the right picture.

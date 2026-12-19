@@ -61,16 +61,22 @@ that the CPC runs even without them on the card.
 
 ```
 /apps/                  the app (see Installation)
-/cpc/                   disc images
+/cpc/                   disc images and expansion ROMs
 /cpc/Some Game.dsk
+/cpc/Some Game.rom
 /cpc/roms/cpc664.rom    the CPC ROMs
 /cpc/roms/amsdos.rom
 /cpc/states/            saved games (F7), made by the app
+/cpc/extra.ram          the CPC's extra memory while it runs, made by the app
 ```
 
 **Discs:** DSK images, standard and extended (EDSK), in drive A. They are
 read only: a program that writes to its disc gets the answer of a
 write-protected disc.
+
+**Expansion ROMs:** files of 16 KB, with or without an AMSDOS header, as
+they go into a ROM box on a real CPC. A program in several ROMs has one
+file for each, `NAME_1.rom`, `NAME_2.rom` and so on, up to four.
 
 ## Using it
 
@@ -93,15 +99,16 @@ for instance after you have copied files to the card.
 ### Playing
 
 Press **F**: the CPC 664 starts on the ST with BASIC's `Ready`. Press
-**F10** for the file menu, which lists the disc images in `/cpc` by name:
+**F10** for the file menu, which lists the disc images and ROMs in
+`/cpc` by name:
 
 | Key | |
 |---|---|
 | Cursor up / down | Choose |
 | Cursor left / right | Page |
-| **Return** | Insert the disc, reset the CPC and start the disc |
+| **Return** | Insert the disc or plug in the ROM, reset the CPC and start it |
 | **Space** | Insert the disc without a reset (the next disc of a game) |
-| **E** | Empty drive A |
+| **E** | Empty drive A and take the ROMs out (which resets the CPC) |
 | **R** | Reset the CPC |
 | **Q** | Leave the CPC and return to the desktop |
 | **F10** or **Esc** | Close the menu |
@@ -113,12 +120,17 @@ that the disc's directory suggests (`DISC` or `DISK` first, then a
 `|CPM` for a CP/M disc. If a disc starts some other way, insert it with
 **Space** and type the command yourself (`CAT` lists the disc).
 
+For a ROM, **Return** plugs in all parts of the program, whichever you
+choose, and types its command, such as `|TETRIS`. If the ROM has several
+commands, the CPC stops at `Ready` and you type the one you want. The
+ROMs stay in until you start a disc, press **E** or restart the app.
+
 ### Saving and loading a game
 
 **F7** saves the state of the running game: the whole CPC, memory and
 chips, as it is at that moment. **F8** puts it back, and the game goes on
 from there, for instance before a difficult part. Each game has one saved
-state, a file in `/cpc/states` named after the game's disc image; the next
+state, a file in `/cpc/states` named after the game's disc image or ROM; the next
 F7 replaces it. It survives switching off.
 
 The game is the disc you started with **Return** in the file menu; a disc
@@ -153,18 +165,20 @@ fire.
 
 ## What does not work yet
 
-- **CPC 6128 games.** The emulated machine is a CPC 664 with 64 KB. Games
-  that need 128 KB stop after their title picture or loader, as they would
-  on a real 664. Among them are the 6128 versions of Magnetic Scrolls'
-  adventures (The Pawn, The Guild of Thieves, Jinxter, Corruption). Look
-  for a 464 or 664 version of such a game. One 16 KB page of the 6128's
-  extra memory (page 6, `OUT &7F00,&C6`) is there, so a game that uses no
-  other one runs, such as The Great Giana Sisters.
+- **Some CPC 6128 games.** The emulated machine is a CPC 664 with the
+  6128's extra 64 KB, but with the 664's ROMs. Games that call the 6128's
+  own firmware do not run, such as Magnetic Scrolls' adventures (The Pawn,
+  The Guild of Thieves, Jinxter, Corruption). Only one 16 KB page of the
+  extra memory is in the RP2040; the others are on the SD card, so a
+  program that keeps changing between pages runs slowly. The memory
+  configurations that CP/M Plus uses (`&C1` to `&C3`) are missing.
 - **Writing to discs.** Discs are read only, so games cannot store high
   scores or saved games on them; F7 and F8 save and load any game instead.
   There is no drive B.
-- **The picture** shows 200 lines of the CPC's: the usual picture area.
-  Games that draw into the border (overscan) are cut. It has 16 colours
+- **The picture** has 248 lines: the viewer opens the ST's bottom border,
+  which works at 50 Hz; at 60 Hz there are 200. A game that displays still
+  more loses the rest, and what it draws into the left and right border is
+  cut. The picture has 16 colours
   at a time (the ST's limit; 4 in MODE 2): each frame keeps the border
   colour and the 15 most used colours, and the others show as the nearest
   of them. The CPC's 27 colours map onto the ST's palette.
