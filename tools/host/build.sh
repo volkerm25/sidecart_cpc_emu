@@ -33,7 +33,7 @@ gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
 gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcsound.c" -o "$OUT/cpcsound.o"
 COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap,cpcdisk,cpcautotype}.o)
-WRAP=-Wl,--wrap=_Z10crtc_cyclei
+WRAP=-Wl,--wrap=_Z10crtc_cyclei,--wrap=_Z15z80_OUT_handler8reg_pairh
 g++ "${FLAGS[@]}" -Wall -DCPC_HOST_TEST "$HERE/cpctest.cpp" "${COMMON[@]}" \
     "$OUT/cpccrtc.o" "$OUT/cpcscreen.o" "$OUT/cpcsound.o" \
     $WRAP -o "$OUT/cpctest"

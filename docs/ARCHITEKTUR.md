@@ -60,6 +60,13 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
     Phase 0, mit crtc.cpp: `.data` 24,7 KB, `commRing` bei 0x20008000). **Nur noch
     ~1,9 KB bis zur Klippe:** wächst `.data` über 0x20004000, rückt alles 16 KB höher.
     Der Umwandler ist deshalb mit -O2 gebaut (bei -O3 4 KB, über der Klippe).
+  - Seit 2026-12-19 dazu `page6` (16 KB, eine Seite des zweiten 64-KB-Blocks eines
+    6128): `.bss` bis 0x2002AC3C, Heap-Minimum auf 20 KB gesenkt, real ~21 KB. Die
+    Zahlen darunter sind von davor. `cpcmachine.cpp` fängt dafür jedes OUT des Z80 ab
+    (`--wrap` auf `z80_OUT_handler`) und blendet die Seite bei RAM-Konfiguration 6 in
+    &4000-&7FFF ein; alle anderen Konfigurationen wirken wie beim 664. The Great Giana
+    Sisters braucht nur diese Seite. Magnetic Scrolls' Spiele brauchen alle vier (und
+    das 6128-ROM: sie rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).
   - `.bss` bis 0x20026C14 (Phase 4: +11 KB, Track-Puffer 8 KB, Track-Struktur,
     FatFs-Datei; darin `ram_shadow`, 64 KB CPC-RAM, die
     Zeilenaufzeichnung `video`, 1,7 KB, und die Tabellen des Umwandlers, ~4 KB).

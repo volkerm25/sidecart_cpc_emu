@@ -222,6 +222,10 @@ endif()
 # Measurement: z80.cpp's calls of crtc_cycle(int) go through cpchost.c,
 # which counts the time spent in the CRTC.
 target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z10crtc_cyclei")
+# The Z80's OUTs go through cpcmachine.cpp, which maps the one page it has of
+# a 6128's second 64 KB.
+target_link_options(${PROJECT_NAME} PRIVATE
+    "-Wl,--wrap=_Z15z80_OUT_handler8reg_pairh")
 
 # Link libraries required for the project
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -401,9 +405,9 @@ add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
 # with the setup menu: 1,696 bytes at the deepest. PICO_HEAP_SIZE is the heap
 # the link guarantees: a build whose static data leaves less fails to link.
 # Measured: 13.1 KB of heap at the peak after boot and the menu commands.
-# The CPC emulator needs the RAM: 24 KB, still nearly twice the measured
-# peak (Wi-Fi stays off).
-set(CPC_HEAP_SIZE 0x6000)
+# The CPC emulator needs the RAM: 20 KB, still half as much again as the
+# measured peak (Wi-Fi stays off).
+set(CPC_HEAP_SIZE 0x5000)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_USE_STACK_GUARDS=1

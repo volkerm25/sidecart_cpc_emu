@@ -110,6 +110,37 @@ int tape_try_fastload(void) { return 0; }
 }  // extern "C"
 
 // ---------------------------------------------------------------------------
+// One page of a 6128's second 64 KB
+// ---------------------------------------------------------------------------
+
+// The RP2040 has no room for all four pages, but some 6128 programs only
+// keep 16 KB there, in page 6, which the Gate Array's RAM configuration 6
+// (OUT &7Fxx,&C6) puts at &4000-&7FFF. That one works; the others do
+// nothing, as on a 664, so a program that looks for the second 64 KB in
+// page 4 still finds a 64 KB machine.
+static byte page6[16384];
+static bool page6Mapped;
+
+static void page6Reset(void) {
+  std::memset(page6, 0, sizeof(page6));
+  page6Mapped = false;
+}
+
+// Every OUT of the Z80 (--wrap in the link). The core, set to 64 KB, maps
+// the plain RAM on each RAM configuration and ROM/mode write; page 6 goes
+// back over it.
+extern "C" void __real__Z15z80_OUT_handler8reg_pairh(reg_pair port, byte val);
+extern "C" void __wrap__Z15z80_OUT_handler8reg_pairh(reg_pair port, byte val) {
+  __real__Z15z80_OUT_handler8reg_pairh(port, val);
+  if ((port.b.h & 0x80) != 0 || (val & 0x80) == 0) return;
+  if ((val & 0x40) != 0) page6Mapped = (val & 7) == 6;
+  if (!page6Mapped) return;
+  membank_read[1] = page6;
+  membank_write[1] = page6;
+  z80_invalidate_read_cache();
+}
+
+// ---------------------------------------------------------------------------
 // The machine
 // ---------------------------------------------------------------------------
 
@@ -155,10 +186,13 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
   }
 
   emulator_init();
-  emulator_reset();
+  cpcmachine_reset();
 }
 
-void cpcmachine_reset(void) { emulator_reset(); }
+void cpcmachine_reset(void) {
+  page6Reset();
+  emulator_reset();
+}
 
 void cpcmachine_frame(void) {
   while (z80_execute() != EC_FRAME_COMPLETE) {

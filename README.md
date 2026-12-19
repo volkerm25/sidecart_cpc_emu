@@ -140,8 +140,10 @@ fire.
 - **CPC 6128 games.** The emulated machine is a CPC 664 with 64 KB. Games
   that need 128 KB stop after their title picture or loader, as they would
   on a real 664. Among them are the 6128 versions of Magnetic Scrolls'
-  adventures (The Pawn, The Guild of Thieves, Jinxter). Look for a 464 or
-  664 version of such a game.
+  adventures (The Pawn, The Guild of Thieves, Jinxter, Corruption). Look
+  for a 464 or 664 version of such a game. One 16 KB page of the 6128's
+  extra memory (page 6, `OUT &7F00,&C6`) is there, so a game that uses no
+  other one runs, such as The Great Giana Sisters.
 - **Saving.** Discs are read only, so games cannot store high scores or
   save games on disc. There is no drive B.
 - **The picture** shows 200 lines of the CPC's: the usual picture area.
