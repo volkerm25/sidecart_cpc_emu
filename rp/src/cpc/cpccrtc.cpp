@@ -109,6 +109,7 @@ void crtc_reset() {
   linePos = 0;
   hsyncDone = false;
   inAdjust = false;
+  new_dt.NewDISPTIMG = 0xff;
   adjustLines = 0;
   monitorLine = 0;
   paletteChanged = true;
@@ -147,10 +148,17 @@ static inline void startFrame() {
   CRTC.raster_count = 0;
   CRTC.addr = CRTC.requested_addr;
   inAdjust = false;
+  new_dt.NewDISPTIMG = 0xff;
 }
 
-// A new character row: VSYNC starts on the first line of row R7.
-static inline void checkVsync() {
+// A new character row: the display ends at row R6 and VSYNC starts on the
+// first line of row R7. The CRTC only compares for equality and keeps the
+// display off until the next frame, so an R6 set below the current row
+// leaves it on (games that split the screen with R4 and R6 do that).
+// cap32.cpp turns it off too, when R6 is set to the current row.
+static inline void startRow() {
+  uint32_t displayed = CRTC.registers[6] != 0 ? CRTC.registers[6] : 1;
+  if (CRTC.line_count == displayed) new_dt.NewDISPTIMG = 0;
   if (!CRTC.flag_invsync && CRTC.line_count == CRTC.registers[7]) {
     CRTC.flag_invsync = 1;
     CRTC.vsw_count = 0;
@@ -168,7 +176,7 @@ static inline void recordLine() {
     for (int i = 0; i < 17; i++) pal[i] = (uint8_t)GateArray.palette[i];
   }
   CpcVideoLine *line = &video.lines[index];
-  bool display = !inAdjust && CRTC.line_count < CRTC.registers[6];
+  bool display = !inAdjust && new_dt.NewDISPTIMG != 0;
   line->addr = (uint16_t)(CRTC.addr & 0x3FFF);
   line->ra = (uint8_t)CRTC.raster_count;
   line->mode = (uint8_t)GateArray.scr_mode;
@@ -187,7 +195,7 @@ static void endLine() {
   if (inAdjust) {
     if (++adjustLines >= CRTC.registers[5]) {
       startFrame();
-      checkVsync();
+      startRow();
     }
   } else if (CRTC.raster_count == CRTC.registers[9]) {
     CRTC.raster_count = 0;
@@ -203,7 +211,7 @@ static void endLine() {
     } else {
       CRTC.line_count = (CRTC.line_count + 1) & 127;
     }
-    checkVsync();
+    startRow();
   } else {
     CRTC.raster_count = (CRTC.raster_count + 1) & 31;
   }
