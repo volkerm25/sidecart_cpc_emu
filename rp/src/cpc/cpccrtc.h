@@ -27,11 +27,17 @@
 extern "C" {
 #endif
 
-// The window of the picture that is recorded: CPCVIDEO_LINES lines from
-// line CPCVIDEO_FIRST_LINE after the start of VSYNC. With the firmware's
-// CRTC settings that is exactly the 200 lines of the screen.
+// The window of the picture that is recorded: CPCVIDEO_LINES lines, as many
+// as the ST shows with its bottom border open, from line
+// CPCVIDEO_FIRST_LINE after the start of VSYNC. With the firmware's CRTC
+// settings the screen is the first 200 of them. A program that displays
+// lines above that moves the window up, and one that displays more than
+// CPCVIDEO_LINES loses some at the bottom and the top. What it displays
+// outside the lines below (about what a monitor shows) does not count.
 #define CPCVIDEO_FIRST_LINE 72
-#define CPCVIDEO_LINES 200
+#define CPCVIDEO_LINES 248
+#define CPCVIDEO_TOP_LINE 32
+#define CPCVIDEO_BOTTOM_LINE 311
 
 // Palettes a frame can record; colour changes past the last one overwrite
 // it.

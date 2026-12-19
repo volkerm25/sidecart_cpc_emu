@@ -4,11 +4,11 @@
  * reads at $FA0000 + offset. Mirrored in target/atarist/src/userfw.s.
  * License: GPL v3
  *
- *   SCREEN   32000 B  the CPC picture (200 lines) as an ST screen
+ *   SCREEN   39680 B  the CPC picture (248 lines) as an ST screen
  *   FRAME        2 B  number of the last finished frame (counts up, wraps)
  *   REZ          2 B  that frame's ST resolution: 0 low, 1 medium
  *   PALETTE     32 B  the 16 ST palette words for that frame
- *   STAMPS     400 B  per line: number of the frame that last changed it
+ *   STAMPS     496 B  per line: number of the frame that last changed it
  *   YM          16 B  YM2149 registers 0..13 and a count (cpcsound.h)
  *   QUIT         2 B  counts the requests to leave the viewer
  *   BOOT_ID      2 B  a number the RP picks at each boot, never 0
@@ -36,7 +36,7 @@ extern uint8_t cpctest_window[];
 #define CPCWINDOW_BASE ((uint8_t *)&__rom_in_ram_start__)
 #endif
 
-#define CPCWINDOW_LINES 200
+#define CPCWINDOW_LINES 248
 #define CPCWINDOW_LINE_BYTES 160
 #define CPCWINDOW_SCREEN_SIZE (CPCWINDOW_LINES * CPCWINDOW_LINE_BYTES)
 

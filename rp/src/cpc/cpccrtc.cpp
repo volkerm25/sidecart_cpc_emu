@@ -74,6 +74,17 @@ static uint32_t adjustLines;
 static uint32_t monitorLine;  // lines since the frame began (the monitor)
 static bool paletteChanged;
 static uint8_t paletteCount;  // palettes recorded this frame
+
+// The window: its first line, and how far recordLine is in it.
+static uint32_t windowFirst = CPCVIDEO_FIRST_LINE;
+static uint32_t windowIndex;  // the next line to record
+// The first and last line displayed in this frame and in the last one
+// (first > last: none), and the frames these have stayed the same.
+static uint32_t shownFirst = MAX_FRAME_LINES, shownLast;
+static uint32_t lastShownFirst, lastShownLast;
+static uint32_t shownFrames;
+#define WINDOW_SETTLE_FRAMES 10
+
 static CpcVideoLineHook lineHook;
 static CpcVideoFrameHook frameHook;
 
@@ -187,9 +198,33 @@ static inline void startRow() {
   }
 }
 
-static inline void recordLine() {
-  uint32_t index = monitorLine - CPCVIDEO_FIRST_LINE;
-  if (index >= CPCVIDEO_LINES) return;
+// Once the displayed lines have stayed the same for some frames, move the
+// window to them: where it usually is if they do not start above that. Of
+// lines that do not fit a quarter goes at the top, in whole character rows:
+// the edges are mostly empty, and the bottom one is in the ST's border.
+static void fitWindow() {
+  uint32_t first = shownFirst;
+  uint32_t last = shownLast;
+  shownFirst = MAX_FRAME_LINES;
+  shownLast = 0;
+  if (first != lastShownFirst || last != lastShownLast) {
+    lastShownFirst = first;
+    lastShownLast = last;
+    shownFrames = 0;
+    return;
+  }
+  if (first > last || ++shownFrames != WINDOW_SETTLE_FRAMES) return;
+  if (first < CPCVIDEO_TOP_LINE) first = CPCVIDEO_TOP_LINE;
+  if (last > CPCVIDEO_BOTTOM_LINE) last = CPCVIDEO_BOTTOM_LINE;
+  windowFirst = CPCVIDEO_FIRST_LINE;
+  if (first < windowFirst) windowFirst = first;
+  if (last >= windowFirst + CPCVIDEO_LINES) {
+    windowFirst += ((last + 1 - windowFirst - CPCVIDEO_LINES) / 4) & ~7u;
+  }
+}
+
+static void recordWindowLine(bool display) {
+  uint32_t index = windowIndex++;
   if (paletteChanged) {
     paletteChanged = false;
     if (paletteCount < CPCVIDEO_PALETTES) paletteCount++;
@@ -197,7 +232,6 @@ static inline void recordLine() {
     for (int i = 0; i < 17; i++) pal[i] = (uint8_t)GateArray.palette[i];
   }
   CpcVideoLine *line = &video.lines[index];
-  bool display = !inAdjust && new_dt.NewDISPTIMG != 0;
   line->addr = (uint16_t)(CRTC.addr & 0x3FFF);
   line->ra = (uint8_t)CRTC.raster_count;
   line->mode = (uint8_t)GateArray.scr_mode;
@@ -205,6 +239,17 @@ static inline void recordLine() {
   line->pal = (uint8_t)(paletteCount - 1);
   line->hsync = CRTC.registers[2];
   if (lineHook != nullptr) lineHook((int)index);
+}
+
+static inline void recordLine() {
+  bool display = !inAdjust && new_dt.NewDISPTIMG != 0;
+  if (display && CRTC.registers[1] != 0) {
+    if (monitorLine < shownFirst) shownFirst = monitorLine;
+    shownLast = monitorLine;
+  }
+  if (monitorLine >= windowFirst && windowIndex < CPCVIDEO_LINES) {
+    recordWindowLine(display);
+  }
 }
 
 // The end of a scanline: the CRTC's vertical counters, then the monitor.
@@ -240,10 +285,14 @@ static void endLine() {
   monitorLine++;
   if ((CRTC.flag_invsync && monitorLine > MIN_VSYNC_LINE) ||
       monitorLine >= MAX_FRAME_LINES) {
+    // A frame that ends within the window: border for the rest.
+    while (windowIndex < CPCVIDEO_LINES) recordWindowLine(false);
     monitorLine = 0;
     paletteChanged = true;
     paletteCount = 0;
     video.frames++;
+    fitWindow();
+    windowIndex = 0;
     VDU.frame_completed = 1;
     if (frameHook != nullptr) frameHook();
   }

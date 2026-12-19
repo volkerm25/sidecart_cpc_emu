@@ -5,7 +5,7 @@
  * the ST copies the lines that changed.
  * License: GPL v3
  *
- * Lines: the 200 lines of the recorded window, 40 characters each (where
+ * Lines: the 248 lines of the recorded window, 40 characters each (where
  * R2 puts them; characters outside R1 and border lines show the border).
  * MODE 1 (320 pixels, 4 pens) maps 1:1 onto ST low resolution, MODE 0
  * (160 pixels, 16 pens) with each pixel twice. A frame whose displayed
@@ -43,7 +43,7 @@ extern "C" {
 // YM2149 registers. Call before core 1 starts.
 void cpcscreen_init(void);
 
-// Convert window line 0..199 from the recorded picture and the CPC's RAM.
+// Convert window line 0..CPCVIDEO_LINES-1 from the recorded picture and the CPC's RAM.
 void cpcscreen_convertLine(int line);
 
 // The frame is complete: publish it with its palette and resolution, and
