@@ -57,6 +57,10 @@ void cpcscreen_frameEnd(void);
 void cpcscreen_showText(const uint8_t *font, const char *const rows[],
                         int count, int invertRow);
 
+// Core 0: show text (up to 40 characters) over the picture's first eight
+// lines until called again; NULL takes it away.
+void cpcscreen_setMessage(const uint8_t *font, const char *text);
+
 #ifndef CPC_HOST_TEST
 // Core 0: convert what core 1 posts, from the inter-core FIFO's interrupt.
 // Start after core 1 has been launched (the launch uses the FIFO); stop

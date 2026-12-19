@@ -54,6 +54,19 @@ void cpchost_setPaused(bool paused);
 // keyboard ("" or NULL: nothing; see cpcautotype.h).
 void cpchost_reset(const char *type);
 
+// Core 0: save the running CPC to the file at path with discName, the name
+// of the disc image in drive A ("" for none), or load it from there. A file
+// that was there is replaced only once the new one is complete. NULL if it
+// worked, else why not (at most 40 characters). The CPC stands still
+// meanwhile.
+#define CPCHOST_NAME_SIZE 128
+const char *cpchost_saveState(const char *path, const char *discName);
+const char *cpchost_loadState(const char *path);
+
+// The disc name in the saved state at path, into name. NULL or why not.
+const char *cpchost_readStateDisc(const char *path,
+                                  char name[CPCHOST_NAME_SIZE]);
+
 // The CPC's character set (2 KB, 8 bytes per character), or NULL before
 // the ROMs are there.
 const uint8_t *cpchost_font(void);

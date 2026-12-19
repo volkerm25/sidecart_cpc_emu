@@ -12,6 +12,7 @@
 
 #include "cpccrtc.h"
 
+#include <cstddef>
 #include <cstring>
 
 #include "cap32.h"
@@ -118,6 +119,26 @@ void crtc_reset() {
 }
 
 const CpcVideoFrame *cpcvideo_frame(void) { return &video; }
+
+// t_CRTC holds two function pointers, which a saved state must not: the
+// fields before them and those after them go separately.
+bool cpcvideo_state(bool (*io)(void *data, unsigned size)) {
+  byte *crtc = reinterpret_cast<byte *>(&CRTC);
+  return io(crtc, offsetof(t_CRTC, CharInstMR)) &&
+         io(crtc + offsetof(t_CRTC, charInstMR_state),
+            sizeof(CRTC) - offsetof(t_CRTC, charInstMR_state)) &&
+         io(&flags1, sizeof(flags1)) && io(&new_dt, sizeof(new_dt)) &&
+         io(&linePos, sizeof(linePos)) && io(&hsyncDone, sizeof(hsyncDone)) &&
+         io(&inAdjust, sizeof(inAdjust)) &&
+         io(&adjustLines, sizeof(adjustLines)) &&
+         io(&monitorLine, sizeof(monitorLine));
+}
+
+void cpcvideo_stateLoaded(void) {
+  paletteChanged = true;
+  paletteCount = 0;
+  crtc_recompute_next_event();
+}
 
 void cpcvideo_setHooks(CpcVideoLineHook newLineHook,
                        CpcVideoFrameHook newFrameHook) {

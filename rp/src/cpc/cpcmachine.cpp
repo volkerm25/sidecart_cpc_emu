@@ -19,6 +19,7 @@
 #include <cstring>
 
 #include "cap32.h"
+#include "cpccrtc.h"
 #include "disk.h"
 #include "z80.h"
 
@@ -121,6 +122,14 @@ int tape_try_fastload(void) { return 0; }
 static byte page6[16384];
 static bool page6Mapped;
 
+// Over the plain RAM that the core has just mapped, if it is selected.
+static void mapPage6(void) {
+  if (!page6Mapped) return;
+  membank_read[1] = page6;
+  membank_write[1] = page6;
+  z80_invalidate_read_cache();
+}
+
 static void page6Reset(void) {
   std::memset(page6, 0, sizeof(page6));
   page6Mapped = false;
@@ -134,10 +143,7 @@ extern "C" void __wrap__Z15z80_OUT_handler8reg_pairh(reg_pair port, byte val) {
   __real__Z15z80_OUT_handler8reg_pairh(port, val);
   if ((port.b.h & 0x80) != 0 || (val & 0x80) == 0) return;
   if ((val & 0x40) != 0) page6Mapped = (val & 7) == 6;
-  if (!page6Mapped) return;
-  membank_read[1] = page6;
-  membank_write[1] = page6;
-  z80_invalidate_read_cache();
+  mapPage6();
 }
 
 // ---------------------------------------------------------------------------
@@ -192,6 +198,55 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
 void cpcmachine_reset(void) {
   page6Reset();
   emulator_reset();
+}
+
+void ga_memory_manager();               // cap32.cpp
+extern t_drive *active_drive;           // fdc.cpp
+extern dword read_status_delay;         // fdc.cpp
+
+bool cpcmachine_canSaveState(void) {
+  if (FDC.phase == EXEC_PHASE) return false;
+  return FDC.phase != CMD_PHASE || FDC.byte_count == 0;
+}
+
+// One list for both directions, without pointers: those are set again from
+// the rest, or (the disc controller's) only matter during a command.
+// unit is the disc controller's drive, 0 or 1.
+static bool transferState(CpcStateIo io, byte &unit) {
+  auto field = [io](auto &value) { return io(&value, sizeof(value)); };
+  auto drive = [&field](t_drive &d) {
+    return field(d.current_track) && field(d.current_side) &&
+           field(d.current_sector);
+  };
+  return io(ram_shadow, 65536) && field(page6) && field(page6Mapped) &&
+         field(z80) && field(GateArray) && field(PPI) &&
+         field(PSG.control) && field(PSG.reg_select) &&
+         field(PSG.RegisterAY) && field(CPC.keyboard_line) &&
+         field(CPC.tape_motor) && field(CPC.printer_port) &&
+         field(CPC.cycle_count) && field(VDU) && cpcvideo_state(io) &&
+         field(FDC.timeout) && field(FDC.motor) && field(FDC.led) &&
+         field(FDC.flags) && field(FDC.phase) && field(FDC.byte_count) &&
+         field(FDC.buffer_count) && field(FDC.cmd_length) &&
+         field(FDC.res_length) && field(FDC.cmd_direction) &&
+         field(FDC.command) && field(FDC.result) &&
+         field(read_status_delay) && field(unit) && drive(driveA) &&
+         drive(driveB);
+}
+
+bool cpcmachine_saveState(CpcStateIo io) {
+  byte unit = active_drive == driveB_p ? 1 : 0;
+  return transferState(io, unit);
+}
+
+bool cpcmachine_loadState(CpcStateIo io) {
+  byte unit = 0;
+  if (!transferState(io, unit)) return false;
+  active_drive = unit != 0 ? driveB_p : driveA_p;
+  ga_memory_manager();
+  mapPage6();
+  cpcvideo_stateLoaded();
+  PSG.FirstPeriod = true;  // the YM2149 gets the envelope's shape again
+  return true;
 }
 
 void cpcmachine_frame(void) {

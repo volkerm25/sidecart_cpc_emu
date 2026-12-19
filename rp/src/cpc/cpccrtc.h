@@ -20,6 +20,7 @@
 #ifndef CPCCRTC_H
 #define CPCCRTC_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -67,6 +68,12 @@ void cpcvideo_setHooks(CpcVideoLineHook lineHook, CpcVideoFrameHook frameHook);
 // The frame being recorded. Lines not reached this frame keep the
 // previous frame's contents.
 const CpcVideoFrame *cpcvideo_frame(void);
+
+// The raster's state (the CRTC's counters and the place in the picture)
+// through io, which writes or reads size bytes at data; false if it failed.
+// Between two frames. After reading, call cpcvideo_stateLoaded.
+bool cpcvideo_state(bool (*io)(void *data, unsigned size));
+void cpcvideo_stateLoaded(void);
 
 // RAM address of byte i (0..2*width-1) of a recorded line.
 static inline uint16_t cpcvideo_byteAddr(const CpcVideoLine *line, int i) {

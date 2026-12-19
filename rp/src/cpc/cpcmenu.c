@@ -6,6 +6,10 @@
  * The list shows the files in CPC_FOLDER that end in .dsk, sorted by name
  * (case ignored), a page at a time. The names are read when the menu
  * opens, into one heap block that is freed when it closes.
+ *
+ * F7 saves the running CPC to STATE_FOLDER, one file per game, named after
+ * the disc it was started from, and F8 loads it, with the disc that was in
+ * drive A. A message over the picture says what happened.
  */
 
 #include "cpcmenu.h"
@@ -22,6 +26,7 @@
 #include "cpcroms.h"
 #include "cpcscreen.h"
 #include "ff.h"
+#include "pico/time.h"
 
 #define ROWS 25
 #define COLS 40
@@ -34,12 +39,18 @@
 #define SC_Q 0x10
 #define SC_RETURN 0x1C
 #define SC_SPACE 0x39
+#define SC_F7 0x41  // save the state
+#define SC_F8 0x42  // load it
 #define SC_F10 0x44
 #define SC_UP 0x48
 #define SC_LEFT 0x4B
 #define SC_RIGHT 0x4D
 #define SC_DOWN 0x50
 #define SC_ENTER 0x72
+
+#define STATE_FOLDER CPC_FOLDER "/states"
+#define STATE_EXTENSION ".cps"
+#define STATUS_MS 2000
 
 static bool menuOpen;
 static int fileCount;  // matching files in the folder
@@ -49,6 +60,12 @@ static int selected;   // index of the chosen file
 // menu is closed).
 static char **names;
 static char message[COLS + 1];
+// The disc the running game was started from and the one in drive A, as
+// files in CPC_FOLDER; "" for none.
+static char gameName[CPCHOST_NAME_SIZE];
+static char insertedName[CPCHOST_NAME_SIZE];
+static bool statusShown;  // a message is over the picture
+static absolute_time_t statusUntil;
 
 static bool isDisc(const char *name) {
   size_t n = strlen(name);
@@ -166,16 +183,29 @@ static void choose(int index) {
   pageStart = selected - selected % LIST_ROWS;
 }
 
+// Put the disc name into drive A. The CPC must be paused. NULL or why not.
+static const char *insertDisc(const char *name) {
+  if (strlen(name) >= CPCHOST_NAME_SIZE) return "The file's name is too long.";
+  char path[sizeof(CPC_FOLDER) + CPCHOST_NAME_SIZE + 1];
+  snprintf(path, sizeof(path), CPC_FOLDER "/%s", name);
+  insertedName[0] = '\0';
+  const char *error = cpcdisk_insert(path);
+  if (error == NULL) {
+    snprintf(insertedName, sizeof(insertedName), "%s", name);
+  }
+  return error;
+}
+
 // Put the chosen disc into drive A; with run, reset the CPC and start it.
 static void insertSelected(bool run) {
   if (fileCount == 0) return;
-  char path[sizeof(CPC_FOLDER) + FF_MAX_LFN + 1];
-  snprintf(path, sizeof(path), CPC_FOLDER "/%s", names[selected]);
-  const char *error = cpcdisk_insert(path);
+  const char *error = insertDisc(names[selected]);
   if (error != NULL) {
     snprintf(message, sizeof(message), "%.40s", error);
     return;
   }
+  // Without RETURN it is the next disc of the game, unless there is none.
+  if (run || gameName[0] == '\0') strcpy(gameName, insertedName);
   if (run) {
     char line[CPCAUTOTYPE_MAX + 1];
     if (!cpcdisk_autorun(line, sizeof(line))) line[0] = '\0';
@@ -184,8 +214,59 @@ static void insertSelected(bool run) {
   closeMenu();
 }
 
+static void showStatus(const char *text) {
+  cpcscreen_setMessage(cpchost_font(), text);
+  statusShown = true;
+  statusUntil = make_timeout_time_ms(STATUS_MS);
+}
+
+static void statePath(char *path, size_t size) {
+  snprintf(path, size, STATE_FOLDER "/%s" STATE_EXTENSION, gameName);
+}
+
+#define STATE_PATH_SIZE \
+  (sizeof(STATE_FOLDER) + CPCHOST_NAME_SIZE + sizeof(STATE_EXTENSION))
+
+static void saveState(void) {
+  if (gameName[0] == '\0') {
+    showStatus("Start a game with F10 to save it");
+    return;
+  }
+  f_mkdir(STATE_FOLDER);  // there already: FR_EXIST
+  char path[STATE_PATH_SIZE];
+  statePath(path, sizeof(path));
+  const char *error = cpchost_saveState(path, insertedName);
+  showStatus(error ? error : "State saved (F8 loads it)");
+}
+
+static void loadState(void) {
+  if (gameName[0] == '\0') {
+    showStatus("Start the game with F10 first");
+    return;
+  }
+  char path[STATE_PATH_SIZE];
+  statePath(path, sizeof(path));
+  char disc[CPCHOST_NAME_SIZE];
+  const char *error = cpchost_readStateDisc(path, disc);
+  if (error == NULL && disc[0] != '\0' && strcmp(disc, insertedName) != 0) {
+    cpchost_setPaused(true);
+    error = insertDisc(disc);
+    cpchost_setPaused(false);
+  }
+  if (error == NULL) error = cpchost_loadState(path);
+  showStatus(error ? error : "State loaded");
+}
+
 static void handleKey(uint8_t scancode) {
   if (!menuOpen) {
+    if ((scancode == SC_F7 || scancode == SC_F8) && cpchost_font() != NULL) {
+      if (scancode == SC_F7) {
+        saveState();
+      } else {
+        loadState();
+      }
+      return;
+    }
     if (scancode != SC_F10) return;
     if (cpchost_font() == NULL) {
       cpcinput_requestQuit();  // no CPC to show a menu over
@@ -219,6 +300,7 @@ static void handleKey(uint8_t scancode) {
       break;
     case SC_E:
       cpcdisk_eject();
+      insertedName[0] = '\0';
       snprintf(message, sizeof(message), "Drive A is empty.");
       break;
     case SC_R:
@@ -242,6 +324,11 @@ static void handleKey(uint8_t scancode) {
 void cpcmenu_poll(void) {
   uint8_t scancode;
   while (cpcinput_nextKey(&scancode)) handleKey(scancode);
+  if (statusShown &&
+      absolute_time_diff_us(get_absolute_time(), statusUntil) <= 0) {
+    statusShown = false;
+    cpcscreen_setMessage(NULL, NULL);
+  }
 }
 
 bool cpcmenu_isOpen(void) { return menuOpen; }

@@ -295,6 +295,23 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   Zähler 1. Auf dem Gerät: SOUND, Hardware-Hüllkurve, Spielmusik klingen gut, im Menü
   still; Joystick geht; 50 fps, 46 % Last.
 
+## 6e. Spielstände (F7/F8)
+
+- F7 sichert den ganzen CPC nach `/cpc/states/<Disc-Image>.cps`, F8 lädt ihn, wie beim
+  800XL. `cpcmenu.c` (Tasten, Name des Spiels, Meldung), `cpchost.c` (Datei: Kopf mit
+  Kennung, Größe und Name der eingelegten Disc, dann ~82 KB Zustand),
+  `cpcmachine.cpp` `transferState` (eine Feldliste für beide Richtungen),
+  `cpccrtc.cpp` `cpcvideo_state`. Keine Zeiger in der Datei; sie ist ein Abbild der
+  Strukturen: ändern diese sich, passt die Größe nicht mehr („State from another
+  version“). Ändern sich Felder bei gleicher Größe, `STATE_MAGIC` hochzählen.
+- Nicht während einer Sektorübertragung (die Zeiger des FDC stehen dann im
+  Track-Puffer): `cpcmachine_canSaveState`, F7 wartet bis zu 25 Frames auf eine Lücke.
+- Geschrieben wird `state.tmp`, erst danach ersetzt sie den alten Stand.
+- Die Meldung (`cpcscreen_setMessage`) belegt 2 s lang die ersten 8 Bildzeilen, mit der
+  hellsten und der dunkelsten Farbe der Palette.
+- Test auf dem PC: `CPCTEST_STATE=n cpctest …` sichert nach Frame n, läuft weiter, lädt
+  und vergleicht RAM, Register, Bild und Ton nach denselben Frames.
+
 ## 7. Phasenplan
 
 0. **Machbarkeit** – erledigt: Kern auf core 1, ROMs von SD in Flash, Messung im Menü

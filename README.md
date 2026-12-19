@@ -65,6 +65,7 @@ that the CPC runs even without them on the card.
 /cpc/Some Game.dsk
 /cpc/roms/cpc664.rom    the CPC ROMs
 /cpc/roms/amsdos.rom
+/cpc/states/            saved games (F7), made by the app
 ```
 
 **Discs:** DSK images, standard and extended (EDSK), in drive A. They are
@@ -112,6 +113,20 @@ that the disc's directory suggests (`DISC` or `DISK` first, then a
 starts some other way, insert it with **Space** and type the command
 yourself (`CAT` lists the disc).
 
+### Saving and loading a game
+
+**F7** saves the state of the running game: the whole CPC, memory and
+chips, as it is at that moment. **F8** puts it back, and the game goes on
+from there, for instance before a difficult part. Each game has one saved
+state, a file in `/cpc/states` named after the game's disc image; the next
+F7 replaces it. It survives switching off.
+
+The game is the disc you started with **Return** in the file menu; a disc
+inserted with **Space** counts as its next one. F8 puts back the disc that
+was in drive A when the state was saved. To go on with a game after
+switching on, start its disc with **Return** and press F8. A message at
+the top of the picture says what happened.
+
 ### Keyboard
 
 Keys map to the CPC by the labels of a German ST keyboard: the ST's
@@ -126,6 +141,7 @@ Keys map to the CPC by the labels of a German ST keyboard: the ST's
 | Delete, Clr/Home | CLR |
 | Insert, Alternate, Help | COPY |
 | keypad 0-9, `.`, Enter | f0-f9, f., ENTER (the CPC's keypad, laid out the same) |
+| F7, F8 | save and load the game's state |
 | F10 | the file menu |
 
 Reset the CPC as on the real one with Control+Shift+Esc.

@@ -20,6 +20,7 @@
 #include "cpcroms.h"
 #include "cpcscreen.h"
 #include "cpcsound.h"
+#include "ff.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/systick.h"
 #include "pico/multicore.h"
@@ -154,6 +155,144 @@ void cpchost_reset(const char *type) {
   snprintf(resetType, sizeof(resetType), "%s", type != NULL ? type : "");
   __dmb();
   resetRequested = true;
+}
+
+// ---------------------------------------------------------------------------
+// Saved states: a header, then the state as cpcmachine writes it.
+// ---------------------------------------------------------------------------
+
+#define STATE_MAGIC "CPCSTAT1"
+#define STATE_TEMPORARY CPC_FOLDER "/states/state.tmp"
+
+typedef struct {
+  char magic[8];
+  uint32_t size;  // bytes after the header
+  char disc[CPCHOST_NAME_SIZE];
+} StateHeader;
+
+static FIL *stateFile;
+static uint32_t stateBytes;
+
+static bool stateCount(void *data, unsigned size) {
+  (void)data;
+  stateBytes += size;
+  return true;
+}
+
+static bool stateWrite(void *data, unsigned size) {
+  UINT done = 0;
+  return f_write(stateFile, data, size, &done) == FR_OK && done == size;
+}
+
+static bool stateRead(void *data, unsigned size) {
+  UINT done = 0;
+  return f_read(stateFile, data, size, &done) == FR_OK && done == size;
+}
+
+// Stop the CPC where its state can be saved: not while the disc controller
+// is busy, which it is for some milliseconds a sector. False if no such
+// moment came in half a second; the CPC then runs on.
+static bool pauseForSaving(void) {
+  for (int i = 0; i < 25; i++) {
+    cpchost_setPaused(true);
+    if (pausedNow && cpcmachine_canSaveState()) return true;
+    cpchost_setPaused(false);
+    uint32_t frames = frameCount;
+    absolute_time_t until = make_timeout_time_ms(100);
+    while (frameCount == frames &&
+           absolute_time_diff_us(get_absolute_time(), until) > 0) {
+      cpcdisk_poll();
+    }
+  }
+  return false;
+}
+
+const char *cpchost_saveState(const char *path, const char *discName) {
+  StateHeader header;
+  memset(&header, 0, sizeof(header));
+  memcpy(header.magic, STATE_MAGIC, sizeof(header.magic));
+  snprintf(header.disc, sizeof(header.disc), "%s", discName);
+  FIL file;
+  if (f_open(&file, STATE_TEMPORARY, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+    return "Cannot create the state file";
+  }
+  if (!pauseForSaving()) {
+    f_close(&file);
+    f_unlink(STATE_TEMPORARY);
+    return "Not saved: the disc is busy, try again";
+  }
+  stateBytes = 0;
+  (void)cpcmachine_saveState(stateCount);
+  header.size = stateBytes;
+  stateFile = &file;
+  bool ok =
+      stateWrite(&header, sizeof(header)) && cpcmachine_saveState(stateWrite);
+  cpchost_setPaused(false);
+  ok = (f_close(&file) == FR_OK) && ok;
+  if (!ok) {
+    f_unlink(STATE_TEMPORARY);
+    return "Cannot write the state file (card full?)";
+  }
+  f_unlink(path);  // none there yet: FR_NO_FILE
+  if (f_rename(STATE_TEMPORARY, path) != FR_OK) {
+    return "Cannot rename the state file";
+  }
+  return NULL;
+}
+
+// Open path and read its header; on success the file stays open.
+static const char *openState(const char *path, FIL *file,
+                             StateHeader *header) {
+  FRESULT result = f_open(file, path, FA_READ);
+  if (result == FR_NO_FILE || result == FR_NO_PATH) {
+    return "No saved state for this game";
+  }
+  if (result != FR_OK) return "Cannot open the state file";
+  stateFile = file;
+  if (!stateRead(header, sizeof(*header)) ||
+      memcmp(header->magic, STATE_MAGIC, sizeof(header->magic)) != 0 ||
+      f_size(file) != sizeof(*header) + header->size) {
+    f_close(file);
+    return "Not a saved state";
+  }
+  header->disc[CPCHOST_NAME_SIZE - 1] = '\0';
+  stateBytes = 0;
+  (void)cpcmachine_saveState(stateCount);  // the size this build reads
+  if (stateBytes != header->size) {
+    f_close(file);
+    return "State from another version";
+  }
+  return NULL;
+}
+
+const char *cpchost_readStateDisc(const char *path,
+                                  char name[CPCHOST_NAME_SIZE]) {
+  FIL file;
+  StateHeader header;
+  const char *error = openState(path, &file, &header);
+  if (error != NULL) return error;
+  f_close(&file);
+  memcpy(name, header.disc, CPCHOST_NAME_SIZE);
+  return NULL;
+}
+
+const char *cpchost_loadState(const char *path) {
+  FIL file;
+  StateHeader header;
+  const char *error = openState(path, &file, &header);
+  if (error != NULL) return error;
+  cpchost_setPaused(true);
+  if (!pausedNow) {
+    cpchost_setPaused(false);
+    f_close(&file);
+    return "The CPC does not stop";
+  }
+  bool ok = cpcmachine_loadState(stateRead);
+  cpcautotype_start("");
+  if (!ok) cpchost_reset(NULL);  // half a state will not run
+  cpchost_setPaused(false);
+  f_close(&file);
+  return ok ? NULL : "State file broken, CPC reset";
 }
 
 const uint8_t *cpchost_font(void) {

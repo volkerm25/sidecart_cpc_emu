@@ -26,6 +26,8 @@
 #include "cpcmachine.h"
 #include "cpcwindow.h"
 
+// Keeps the message's text and its flag in order for the interrupt.
+#define MESSAGE_BARRIER() __asm__ volatile("" : : : "memory")
 #ifdef CPC_HOST_TEST
 #define CPCSCREEN_RAM
 #else
@@ -91,6 +93,13 @@ static uint8_t rez;              // of the frame being converted: 0 low, 1 mid
 static bool sawDisplay;          // the frame has displayed characters
 static bool allMode2;            // ... and all of them in MODE 2
 static uint8_t border;           // the frame's border colour (hardware)
+
+// A line of text over the picture's first eight lines. Written by the main
+// loop while messageOn is false, read by the FIFO's interrupt.
+static volatile bool messageOn;
+static uint8_t messageGlyphs[40][8];
+static uint8_t messageInk;    // ST indices
+static uint8_t messagePaper;
 
 // ---------------------------------------------------------------------------
 // Colours
@@ -407,6 +416,34 @@ static CPCSCREEN_RAM uint16_t convertMid(const CpcVideoLine *line,
   return changed;
 }
 
+// Line 0..7 of the message in place of the picture's. From flash: eight
+// lines a frame, for two seconds.
+static __attribute__((noinline)) uint16_t drawMessageLine(
+    int index, volatile uint16_t *dst) {
+  uint16_t changed = 0;
+  unsigned groups = rez == 0 ? ST_CHARS_LOW : ST_CHARS_MID;
+  unsigned planes = rez == 0 ? 4 : 2;
+  for (unsigned g = 0; g < groups; g++) {
+    uint32_t ink = 0;
+    if (rez == 0) {
+      ink = ((uint32_t)messageGlyphs[2 * g][index] << 8) |
+            messageGlyphs[2 * g + 1][index];
+    } else {  // each pixel twice
+      for (int bit = 7; bit >= 0; bit--) {
+        ink = (ink << 2) | (((messageGlyphs[g][index] >> bit) & 1u) * 3u);
+      }
+    }
+    for (unsigned p = 0; p < planes; p++) {
+      uint32_t word = (((messageInk >> p) & 1u) ? ink : 0) |
+                      (((messagePaper >> p) & 1u) ? ~ink : 0);
+      changed |= (uint16_t)(dst[p] ^ word);
+      dst[p] = (uint16_t)word;
+    }
+    dst += planes;
+  }
+  return changed;
+}
+
 void CPCSCREEN_RAM cpcscreen_convertLine(int index) {
   const CpcVideoFrame *frame = cpcvideo_frame();
   const CpcVideoLine *line = &frame->lines[index];
@@ -423,7 +460,9 @@ void CPCSCREEN_RAM cpcscreen_convertLine(int index) {
   }
 
   uint16_t changed;
-  if (rez == 0) {
+  if (index < 8 && messageOn) {
+    changed = drawMessageLine(index, dst);
+  } else if (rez == 0) {
     // The histogram counts, per pen colour, the lines that use it.
     uint32_t bits[BORDER_PEN + 1];
     for (int p = 0; p <= BORDER_PEN; p++) {
@@ -451,6 +490,50 @@ void CPCSCREEN_RAM cpcscreen_convertLine(int index) {
 // Frames
 // ---------------------------------------------------------------------------
 
+// The message's two slots for the next frame: the lightest and the darkest
+// of the palette. A palette without contrast gets black or white in a free
+// slot.
+static void pickMessageSlots(unsigned slots) {
+  int lightest = -1;
+  int darkest = 1000;
+  int freeSlot = -1;
+  for (unsigned s = 0; s < slots; s++) {
+    if (slotRgb[s] == NO_COLOUR) {
+      freeSlot = (int)s;
+      continue;
+    }
+    int light = (int)distance(slotRgb[s], 0);
+    if (light > lightest) {
+      lightest = light;
+      messageInk = (uint8_t)s;
+    }
+    if (light < darkest) {
+      darkest = light;
+      messagePaper = (uint8_t)s;
+    }
+  }
+  if (lightest - darkest >= 100 || freeSlot < 0) return;
+  if (darkest < 200) {
+    slotRgb[freeSlot] = 0x1FF;
+    messageInk = (uint8_t)freeSlot;
+  } else {
+    slotRgb[freeSlot] = 0;
+    messagePaper = (uint8_t)freeSlot;
+  }
+}
+
+void cpcscreen_setMessage(const uint8_t *font, const char *text) {
+  messageOn = false;
+  MESSAGE_BARRIER();
+  if (text == NULL) return;
+  size_t len = strlen(text);
+  for (unsigned c = 0; c < 40; c++) {
+    memcpy(messageGlyphs[c], font + 8 * (uint8_t)(c < len ? text[c] : ' '), 8);
+  }
+  MESSAGE_BARRIER();
+  messageOn = true;
+}
+
 void cpcscreen_frameEnd(void) {
   // The frame's lines were converted with the current slots and
   // resolution: publish them together, then pick those for the next frame.
@@ -462,6 +545,7 @@ void cpcscreen_frameEnd(void) {
   sawDisplay = false;
   allMode2 = true;
   pickPalette(rez ? 4 : ST_COLOURS);
+  if (messageOn) pickMessageSlots(rez ? 4 : ST_COLOURS);
 }
 
 // The menu's colours (ST palette words).

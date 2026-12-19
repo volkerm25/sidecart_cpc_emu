@@ -19,6 +19,12 @@
  * (cpcdisk_autorun, typed by cpcautotype). CPCTEST_AUTORUN=1 starts it so
  * with text too, CPCTEST_TYPE_FRAME=n types text from frame n.
  *
+ * CPCTEST_STATE=n saves the state after frame n (or the first one after it
+ * where that can be done), runs on to the end, loads it and runs the same
+ * frames again: RAM, registers, picture and sound must come out the same.
+ * CPCTEST_STATE_FILE=name keeps the state there; with CPCTEST_STATE_LOAD=1
+ * the program loads that file after frame n instead and runs on.
+ *
  * Built twice (build.sh): cpctest with the firmware's line-based CRTC,
  * cpctest_ref (CPCTEST_REF) with Caprice32's own, for comparison.
  */
@@ -244,6 +250,39 @@ static std::vector<uint8_t> readFile(const char *path) {
   return data;
 }
 
+static std::vector<uint8_t> stateData;
+static size_t stateAt;
+static bool stateWrite(void *data, unsigned size) {
+  const uint8_t *p = (const uint8_t *)data;
+  stateData.insert(stateData.end(), p, p + size);
+  return true;
+}
+static bool stateRead(void *data, unsigned size) {
+  if (stateAt + size > stateData.size()) return false;
+  std::memcpy(data, &stateData[stateAt], size);
+  stateAt += size;
+  return true;
+}
+
+// FNV-1a over what the CPC and the ST see.
+static uint64_t machineHash(void) {
+  uint64_t h = 14695981039346656037ull;
+  auto add = [&h](const void *data, size_t size) {
+    const uint8_t *p = (const uint8_t *)data;
+    for (size_t i = 0; i < size; i++) h = (h ^ p[i]) * 1099511628211ull;
+  };
+  add(cpcmachine_ram(), 65536);
+  CpcMachineRegs r;
+  std::memset(&r, 0, sizeof(r));
+  cpcmachine_getRegs(&r);
+  add(&r, sizeof(r));
+#ifndef CPCTEST_REF
+  add(cpctest_window + CPCWINDOW_SCREEN_OFFSET, CPCWINDOW_SCREEN_SIZE);
+  add(cpctest_window + CPCWINDOW_YM_OFFSET, 14);
+#endif
+  return h;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) {
     std::fprintf(stderr, "usage: %s <cpc664.rom> [frames] [out.ppm] [amsdos.rom]\n",
@@ -294,6 +333,12 @@ int main(int argc, char **argv) {
       cpcautotype_start(line);
     }
   }
+  const char *stateEnv = std::getenv("CPCTEST_STATE");
+  const char *stateFile = std::getenv("CPCTEST_STATE_FILE");
+  bool stateLoad = std::getenv("CPCTEST_STATE_LOAD") != nullptr;
+  int stateFrame = stateEnv ? std::atoi(stateEnv) : -1;
+  uint64_t firstHash = 0;
+  bool secondRun = false;
   for (int i = 0; i < frames; i++) {
     uint8_t matrix[CPCKEYMAP_LINES];
     if (cpcautotype_frame(matrix)) {
@@ -305,6 +350,40 @@ int main(int argc, char **argv) {
 #ifndef CPCTEST_REF
     cpcsound_frame();
 #endif
+    if (stateFrame >= 0 && i >= stateFrame && stateLoad) {
+      stateData = readFile(stateFile);
+      bool ok = cpcmachine_loadState(stateRead) && stateAt == stateData.size();
+      cpcautotype_start("");
+      std::printf("state loaded after frame %d: %s\n", i, ok ? "ok" : "FAILED");
+      stateFrame = -1;
+    } else if (stateFrame >= 0 && i >= stateFrame && stateData.empty()) {
+      if (!cpcmachine_canSaveState()) {
+        stateFrame++;  // the disc controller is busy
+      } else {
+        cpcmachine_saveState(stateWrite);
+        std::printf("state saved after frame %d: %zu bytes\n", i,
+                    stateData.size());
+        if (stateFile != nullptr) {
+          FILE *f = std::fopen(stateFile, "wb");
+          std::fwrite(stateData.data(), 1, stateData.size(), f);
+          std::fclose(f);
+        }
+      }
+    }
+    if (i == frames - 1 && !stateData.empty() && !stateLoad) {
+      uint64_t hash = machineHash();
+      if (!secondRun) {
+        firstHash = hash;
+        secondRun = true;
+        bool ok =
+            cpcmachine_loadState(stateRead) && stateAt == stateData.size();
+        std::printf("state loaded: %s\n", ok ? "ok" : "FAILED");
+        i = stateFrame;
+      } else {
+        std::printf("frames after loading: %s\n",
+                    hash == firstHash ? "the same" : "DIFFERENT");
+      }
+    }
   }
   auto t1 = std::chrono::steady_clock::now();
   double us = std::chrono::duration<double, std::micro>(t1 - t0).count();

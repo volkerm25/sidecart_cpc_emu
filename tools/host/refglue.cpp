@@ -6,6 +6,7 @@
  * License: GPL v3
  */
 
+#include "cpccrtc.h"
 #include <cstdint>
 
 #include "cap32.h"
@@ -37,3 +38,7 @@ void refglue_init(void (*hook)(int, const uint8_t *)) {
   CPC.dwYScale = 1;
   crtc_fb_y_start = 21;
 }
+
+// cpctest_ref does not save states (CPCTEST_STATE is for cpctest).
+bool cpcvideo_state(bool (*)(void *, unsigned)) { return false; }
+void cpcvideo_stateLoaded(void) {}

@@ -38,6 +38,22 @@ void cpcmachine_init(const CpcMachineRoms *roms);
 // Core 1, between frames.
 void cpcmachine_reset(void);
 
+// The machine's state: Z80, RAM, Gate Array, CRTC, PPI, AY, disc controller
+// and the drives' heads, as it is in this build's memory. Moves size bytes
+// at data to where the state is kept, or from there; false if that failed.
+typedef bool (*CpcStateIo)(void *data, unsigned size);
+
+// False while the disc controller transfers a sector or receives a command,
+// which a saved state cannot hold.
+bool cpcmachine_canSaveState(void);
+
+// Core 1 stopped between two frames: write the state through io, or read
+// one that was written so. False if io failed; after a failed load the
+// machine holds part of the state and needs a reset. The disc itself is not
+// part of it: insert it before loading.
+bool cpcmachine_saveState(CpcStateIo io);
+bool cpcmachine_loadState(CpcStateIo io);
+
 // Emulate one frame (until the core reports a complete frame).
 void cpcmachine_frame(void);
 
