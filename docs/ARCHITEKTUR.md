@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-18, nach Phase 6 (v0.1.0). Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-19, v0.2.0. Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -330,6 +330,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
    800XL) ein `apps-test.json` (dieselben plus `TEST_SOURCES`, hier der CPC); der
    Test-Kanal-Eintrag von STarious im Store zeigt auf `apps-test.json`. Für stable
    die CPC-URL in `merge_apps.py` von `TEST_SOURCES` nach `SOURCES` verschieben.
+7. **v0.2.0** – Spielstände (Abschnitt 6e), eine 6128-Speicherseite (Abschnitt 4),
+   R6 wie beim echten CRTC, Autostart von BASIC-Programmen ohne Endung.
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 

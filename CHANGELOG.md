@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.2.0 (2026-12-19) - release
+
+Saved games, and more discs that start and show the right picture.
+
+- **F7 saves the running game, F8 loads it**, for instance before a
+  difficult part: the whole CPC, in one file per game in `/cpc/states` on
+  the SD card. F8 puts back the disc that was in drive A. It works after
+  switching off too: start the game's disc with RETURN, then press F8.
+- **One 16 KB page of the CPC 6128's extra memory** (page 6) is there. A
+  6128 game that uses no other page runs, such as The Great Giana
+  Sisters. Games that need the whole 128 KB still do not.
+- **Fixed: black areas in games that split the screen** by changing the
+  CRTC's registers R4 and R6 within the picture. The display now ends
+  where the CRTC ends it.
+- **Fixed: some discs started the wrong program** and then asked for a
+  tape ("Press PLAY then any key"). RETURN in the F10 menu now finds a
+  BASIC program without a file extension and prefers it to a `.BIN` file.
+- `cpctest` can save and load a state and check that the game runs on
+  exactly as before (`CPCTEST_STATE`).
+
 ## v0.1.0 (2026-12-18) - release
 
 The first release of the Amstrad CPC emulator, in the store's Testing

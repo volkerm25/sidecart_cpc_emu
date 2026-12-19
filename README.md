@@ -109,9 +109,9 @@ Press **F**: the CPC 664 starts on the ST with BASIC's `Ready`. Press
 The CPC pauses, and is silent, while the menu is open. **Return** types
 the command that starts the disc, as you would: `RUN"` with the program
 that the disc's directory suggests (`DISC` or `DISK` first, then a
-`.BAS` file, a BASIC program without an extension, a `.BIN` file), or `|CPM` for a CP/M disc. If a disc
-starts some other way, insert it with **Space** and type the command
-yourself (`CAT` lists the disc).
+`.BAS` file, a BASIC program without an extension, a `.BIN` file), or
+`|CPM` for a CP/M disc. If a disc starts some other way, insert it with
+**Space** and type the command yourself (`CAT` lists the disc).
 
 ### Saving and loading a game
 
@@ -160,8 +160,9 @@ fire.
   for a 464 or 664 version of such a game. One 16 KB page of the 6128's
   extra memory (page 6, `OUT &7F00,&C6`) is there, so a game that uses no
   other one runs, such as The Great Giana Sisters.
-- **Saving.** Discs are read only, so games cannot store high scores or
-  save games on disc. There is no drive B.
+- **Writing to discs.** Discs are read only, so games cannot store high
+  scores or saved games on them; F7 and F8 save and load any game instead.
+  There is no drive B.
 - **The picture** shows 200 lines of the CPC's: the usual picture area.
   Games that draw into the border (overscan) are cut. It has 16 colours
   at a time (the ST's limit; 4 in MODE 2): each frame keeps the border
@@ -171,7 +172,7 @@ fire.
   same chip family. The registers are passed on once a frame (50 times a
   second): music and effects play, but sampled sound (speech, digitised
   drums) does not.
-- No tapes, no CPC Plus, no snapshots. PAL (50 Hz) only.
+- No tapes, no CPC Plus, no snapshot files (`.sna`). PAL (50 Hz) only.
 
 ## When something goes wrong
 
