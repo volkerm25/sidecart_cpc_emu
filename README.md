@@ -108,7 +108,7 @@ Press **F**: the CPC 664 starts on the ST with BASIC's `Ready`. Press
 The CPC pauses, and is silent, while the menu is open. **Return** types
 the command that starts the disc, as you would: `RUN"` with the program
 that the disc's directory suggests (`DISC` or `DISK` first, then a
-`.BAS` file, then a `.BIN` file), or `|CPM` for a CP/M disc. If a disc
+`.BAS` file, a BASIC program without an extension, a `.BIN` file), or `|CPM` for a CP/M disc. If a disc
 starts some other way, insert it with **Space** and type the command
 yourself (`CAT` lists the disc).
 

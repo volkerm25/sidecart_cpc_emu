@@ -254,8 +254,26 @@ static const t_sector *findSector(uint8_t r) {
   return nullptr;
 }
 
-// As frank-cpc's autorun: the directory's first four sectors (64 entries),
-// user 0, first extent; DISC or DISK first, then .BAS, .BIN, no extension.
+// Whether the file whose data starts at block (1 KB, counted from track
+// dirTrack) has an AMSDOS header that says BASIC. Overwrites the cache.
+static bool isBasicFile(unsigned dirTrack, uint8_t base, unsigned block) {
+  unsigned track = dirTrack + block * 2 / 9;
+  if (track >= driveA.tracks) return false;
+  loadTrack((int)(track * 2));
+  const t_sector *sector = findSector((uint8_t)(base + block * 2 % 9));
+  if (sector == nullptr || sector->total_size < 128) return false;
+  const uint8_t *header = sector->data;
+  // Bytes 0-66 and their sum at 67; a file without a header has no such sum
+  // (except one that starts with zeros). Bits 1-3 of the type: 0 is BASIC.
+  unsigned sum = 0;
+  for (int i = 0; i < 67; i++) sum += header[i];
+  return sum != 0 && sum == (header[67] | ((unsigned)header[68] << 8)) &&
+         (header[18] & 0x0E) == 0;
+}
+
+// The directory's first four sectors (64 entries), user 0, first extent;
+// DISC or DISK first, then .BAS, a BASIC program without an extension (its
+// header says so), .BIN, other files without an extension.
 bool cpcdisk_autorun(char *line, size_t size) {
   if (!fileOpen) return false;
   loadTrack(0);
@@ -272,14 +290,16 @@ bool cpcdisk_autorun(char *line, size_t size) {
     base = 0x01;
   }
   if (dirTrack >= driveA.tracks) return false;
-  loadTrack((int)(dirTrack * 2));
   int best = -1;
   char bestName[9] = {0};
   for (unsigned s = 0; s < 4; s++) {
+    loadTrack((int)(dirTrack * 2));
     const t_sector *sector = findSector((uint8_t)(base + s));
     if (sector == nullptr || sector->total_size < 512) continue;
+    uint8_t entries[512];  // isBasicFile takes the cache
+    std::memcpy(entries, sector->data, sizeof(entries));
     for (int e = 0; e < 16; e++) {
-      const uint8_t *entry = sector->data + e * 32;
+      const uint8_t *entry = entries + e * 32;
       if (entry[0] != 0 || entry[12] != 0) continue;  // user 0, extent 0
       char file[9];
       char ext[4];
@@ -304,10 +324,13 @@ bool cpcdisk_autorun(char *line, size_t size) {
         rank = 0;
       } else if (bas) {
         rank = 1;
-      } else if (bin) {
+      } else if (none && (best < 0 || best > 2) &&
+                 isBasicFile(dirTrack, base, entry[16])) {
         rank = 2;
-      } else {
+      } else if (bin) {
         rank = 3;
+      } else {
+        rank = 4;
       }
       if (best < 0 || rank < best) {
         best = rank;

@@ -251,7 +251,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   unterscheiden). RETURN: einlegen, Reset, Autostart; SPACE: nur einlegen; E, R, Q,
   F10/Esc. Tasten kommen als Queue aus `cpcinput.c`; im Menü sieht der CPC keine.
 - **Autostart:** `cpcdisk_autorun` wie frank-cpc `cpc_disk_autorun` (Format am ersten
-  Sektor-ID, Verzeichnis 64 Einträge, DISC/DISK > .BAS > .BIN > ohne) → `RUN"NAME`
+  Sektor-ID, Verzeichnis 64 Einträge, DISC/DISK > .BAS > BASIC ohne
+  Endung laut AMSDOS-Kopf > .BIN > ohne) → `RUN"NAME`
   oder `|CPM`. `cpcautotype.c` tippt das nach dem Reset (`cpcmachine_reset` =
   `emulator_reset`) ab Frame 100, je Taste 2 Frames gedrückt, 2 los, über
   `cpckeymap_char` (Zeichen → CPC-Matrix).

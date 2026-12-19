@@ -48,8 +48,9 @@ const char *cpcdisk_name(void);
 
 // Core 0, while core 1 is paused or not running: the line that starts the
 // disc in drive A, ending in '\r': RUN"name for a program in its
-// directory (DISC or DISK first, then .BAS, .BIN, no extension), |CPM for
-// a CP/M system disc without one. False when there is neither.
+// directory (DISC or DISK first, then .BAS, BASIC without an extension,
+// .BIN, no extension), |CPM for a CP/M system disc without one. False when
+// there is neither.
 bool cpcdisk_autorun(char *line, size_t size);
 
 // Core 0: serve core 1's request for a track, if there is one. Call from
