@@ -211,7 +211,10 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   Zeile vorbei sein (bei 60 Hz etwa Takt 52, beim STE Takt 36), sonst holt der Shifter
   diese Zeile 2 Byte länger, und die Bitplanes bleiben bis zum Reset um ein Wort
   versetzt (falsche Farben). Seit v0.3.1 deshalb 22 statt 26 NOPs, und ein von einem
-  anderen Interrupt verspäteter Handler lässt den Rand in diesem Bild zu. Verlassen mit F10
+  anderen Interrupt verspäteter Handler lässt den Rand in diesem Bild zu. Seit v0.3.2
+  kommt er nicht mehr zu spät: Der Timer-C-Handler von TOS (200 Hz, jeder vierte Tick
+  lang) lief auf IPL 6 und traf bei 50,05 Hz gegen 50 Hz etwa alle 19 s Zeile 199;
+  eine Weiterleitung am Timer-C-Vektor und der Tastatur-Handler senken jetzt auf IPL 5. Verlassen mit F10
   (`cpcinput.c` zählt QUIT hoch), Boot-ID → ST-Reset ins Setup-Menü nach RP-Neustart.
   BOOT.BIN 4.160 Byte.
 - **Prüfen auf dem PC:** `cpctest` lässt den Umwandler laufen und dekodiert das Fenster
@@ -369,6 +372,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
    hohe Bilder (Abschnitt 6).
 9. **v0.3.1** – richtige Farben auf dem STE (60-Hz-Umschaltung für den unteren Rand,
    Abschnitt 6a).
+10. **v0.3.2** – der untere Rand bleibt in jedem Bild offen (Timer B unterbricht Timer C
+    und den Tastatur-Handler, Abschnitt 6a).
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 

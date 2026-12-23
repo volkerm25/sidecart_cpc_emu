@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.2 (2026-12-23) - release
+
+- **The bottom border no longer closes for a frame.** About every 20 s
+  the lowest lines vanished for one frame. TOS's 200 Hz clock held up the
+  interrupt that opens the border, and so could a key or joystick
+  movement; both now let it through.
+- States saved with v0.3.0 and v0.3.1 still load.
+
 ## v0.3.1 (2026-12-23) - release
 
 - **Right colours on an STE.** On an STE the text could come out black
