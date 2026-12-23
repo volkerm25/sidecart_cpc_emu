@@ -207,7 +207,11 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   ACIA-Handler schickt die Tastenmatrix (`CPCINPUT_CMD` $6401), YM-Register im VBL.
   Seit v0.3.0 mit offenem unterem Rand, wie beim 800XL: Timer B zählt die Zeilen des
   Shifters, am Ende von Zeile 199 schaltet der Handler kurz auf 60 Hz (`ovs_timerb`).
-  Bei 60 Hz bleibt es bei 200 Zeilen. Verlassen mit F10
+  Bei 60 Hz bleibt es bei 200 Zeilen. Die 60 Hz müssen vor dem Beginn der nächsten
+  Zeile vorbei sein (bei 60 Hz etwa Takt 52, beim STE Takt 36), sonst holt der Shifter
+  diese Zeile 2 Byte länger, und die Bitplanes bleiben bis zum Reset um ein Wort
+  versetzt (falsche Farben). Seit v0.3.1 deshalb 22 statt 26 NOPs, und ein von einem
+  anderen Interrupt verspäteter Handler lässt den Rand in diesem Bild zu. Verlassen mit F10
   (`cpcinput.c` zählt QUIT hoch), Boot-ID → ST-Reset ins Setup-Menü nach RP-Neustart.
   BOOT.BIN 4.160 Byte.
 - **Prüfen auf dem PC:** `cpctest` lässt den Umwandler laufen und dekodiert das Fenster
@@ -363,6 +367,8 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
    R6 wie beim echten CRTC, Autostart von BASIC-Programmen ohne Endung.
 8. **v0.3.0** – Erweiterungs-ROMs (Abschnitt 6f), alle vier 6128-Seiten (Abschnitt 4),
    hohe Bilder (Abschnitt 6).
+9. **v0.3.1** – richtige Farben auf dem STE (60-Hz-Umschaltung für den unteren Rand,
+   Abschnitt 6a).
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 

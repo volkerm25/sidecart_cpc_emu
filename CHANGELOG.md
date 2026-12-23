@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.1 (2026-12-23) - release
+
+- **Right colours on an STE.** On an STE the text could come out black
+  instead of yellow, with the picture's colours wrong until the ST was
+  reset. To open the bottom border the viewer switches to 60 Hz for a
+  moment, and on an STE that could last into the next line, which leaves
+  the ST's four bitplanes one word apart. The switch is now shorter, and a
+  frame in which the viewer comes too late keeps its bottom border closed.
+  On an ST the same could happen now and then after some minutes.
+- States saved with v0.3.0 still load.
+
 ## v0.3.0 (2026-12-19) - release
 
 Expansion ROMs, programs that need 128 KB, and tall pictures.
