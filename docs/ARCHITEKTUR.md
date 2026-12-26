@@ -57,8 +57,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   `ram_shadow` 64 KB und `pageData` 64 KB), dann der Heap (19.104 Byte, garantiert
   18.944, `CPC_HEAP_SIZE`), oben ab 0x2002F000 der Befehlsring.
 - Alle vier Seiten des zweiten 64-KB-Blocks eines 6128 liegen im RAM. `cpcmachine.cpp`
-  fängt dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seite
-  bei den RAM-Konfigurationen 4-7 in &4000-&7FFF ein; 1-3 wirken wie beim 664. Bis
+  fängt dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seiten
+  bei den RAM-Konfigurationen 1-7 ein (`configBanks`; 1-3 benutzt CP/M Plus). Bis
   v0.3.2 war nur eine Seite im RAM, die anderen in `/cpc/extra.ram` auf der SD-Karte.
   Das Format der Spielstände ist gleich geblieben. Magnetic Scrolls' Spiele brauchen
   zusätzlich das 6128-ROM (sie rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).

@@ -114,42 +114,67 @@ int tape_try_fastload(void) { return 0; }
 // A 6128's second 64 KB
 // ---------------------------------------------------------------------------
 
-// Four pages of 16 KB, which the Gate Array's RAM configurations 4 to 7
-// (OUT &7Fxx,&C4 to &C7) put at &4000-&7FFF. The configurations 1 to 3
-// (CP/M Plus) do nothing, as on a 664.
+// Four pages of 16 KB, which the Gate Array's RAM configurations 1 to 7
+// (OUT &7Fxx,&C1 to &C7) put into the Z80's address space.
 #define PAGE_COUNT 4
 #define PAGE_BYTES CPCMACHINE_PAGE_BYTES
-#define PAGE_NONE -1
 static uint32_t pageData[PAGE_COUNT][PAGE_BYTES / 4];
-static int8_t pageMapped = PAGE_NONE;  // 0-3: the one the Z80 sees
 static byte pagesUsed;  // bit n: page n was mapped; else it is zero
 
-// Over the plain RAM that the core has just mapped, if one is selected.
-static void mapPage(void) {
-  if (pageMapped == PAGE_NONE) return;
-  membank_read[1] = reinterpret_cast<byte *>(pageData[pageMapped]);
-  membank_write[1] = membank_read[1];
+// The configuration, numbered as saved states have it since before there
+// were 1 to 3: -1 for 0 (plain RAM), 0-3 for 4-7, 4-6 for 1-3.
+#define CONFIG_PLAIN -1
+static int8_t ramConfig = CONFIG_PLAIN;
+
+// What a configuration has at &0000, &4000, &8000 and &C000: 0-3 a quarter
+// of the plain RAM, 4-7 a page.
+static const byte configBanks[7][4] = {{0, 4, 2, 3}, {0, 5, 2, 3},
+                                       {0, 6, 2, 3}, {0, 7, 2, 3},
+                                       {0, 1, 2, 7}, {4, 5, 6, 7},
+                                       {0, 3, 2, 7}};
+
+// Over the plain RAM and the ROMs that the core has just mapped. Reads of
+// the first and last quarter get a ROM where one is on (ROM_config bits 2
+// and 3 turn them off); writes always go to the RAM underneath.
+static void mapPages(void) {
+  if (ramConfig == CONFIG_PLAIN) return;
+  for (int n = 0; n < 4; n++) {
+    int bank = configBanks[ramConfig][n];
+    if (bank == n) continue;
+    byte *data = bank < 4 ? pbRAM + bank * PAGE_BYTES
+                          : reinterpret_cast<byte *>(pageData[bank - 4]);
+    membank_write[n] = data;
+    bool rom = (n == 0 && (GateArray.ROM_config & 0x04) == 0) ||
+               (n == 3 && (GateArray.ROM_config & 0x08) == 0);
+    if (!rom) membank_read[n] = data;
+  }
   z80_invalidate_read_cache();
 }
 
 static void resetPages(void) {
   std::memset(pageData, 0, sizeof(pageData));
-  pageMapped = PAGE_NONE;
+  ramConfig = CONFIG_PLAIN;
   pagesUsed = 0;
 }
 
 // Every OUT of the Z80 (--wrap in the link). The core, set to 64 KB, maps
-// the plain RAM on each RAM configuration and ROM/mode write; the page goes
+// the plain RAM on each RAM configuration and ROM/mode write; the pages go
 // back over it.
 extern "C" void __real__Z15z80_OUT_handler8reg_pairh(reg_pair port, byte val);
 extern "C" void __wrap__Z15z80_OUT_handler8reg_pairh(reg_pair port, byte val) {
   __real__Z15z80_OUT_handler8reg_pairh(port, val);
   if ((port.b.h & 0x80) != 0 || (val & 0x80) == 0) return;
   if ((val & 0x40) != 0) {
-    pageMapped = (int8_t)((val & 4) != 0 ? val & 3 : PAGE_NONE);
-    if (pageMapped != PAGE_NONE) pagesUsed |= (byte)(1 << pageMapped);
+    int config = val & 7;
+    ramConfig = (int8_t)(config >= 4 ? config - 4
+                         : config > 0 ? config + 3 : CONFIG_PLAIN);
+    if (ramConfig != CONFIG_PLAIN) {
+      for (int bank : configBanks[ramConfig]) {
+        if (bank >= 4) pagesUsed |= (byte)(1 << (bank - 4));
+      }
+    }
   }
-  mapPage();
+  mapPages();
 }
 
 // ---------------------------------------------------------------------------
@@ -224,7 +249,7 @@ static bool transferState(CpcStateIo io, byte &unit) {
     return field(d.current_track) && field(d.current_side) &&
            field(d.current_sector);
   };
-  return io(ram_shadow, 65536) && field(pageMapped) &&
+  return io(ram_shadow, 65536) && field(ramConfig) &&
          field(pagesUsed) && field(z80) && field(GateArray) && field(PPI) &&
          field(PSG.control) && field(PSG.reg_select) &&
          field(PSG.RegisterAY) && field(CPC.keyboard_line) &&
@@ -273,7 +298,7 @@ bool cpcmachine_loadState(CpcStateIo io) {
   if (!transferState(io, unit) || !transferPages(io)) return false;
   active_drive = unit != 0 ? driveB_p : driveA_p;
   ga_memory_manager();
-  mapPage();
+  mapPages();
   cpcvideo_stateLoaded();
   PSG.FirstPeriod = true;  // the YM2149 gets the envelope's shape again
   return true;

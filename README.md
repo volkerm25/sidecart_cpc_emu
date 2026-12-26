@@ -167,8 +167,8 @@ fire.
 - **Some CPC 6128 games.** The emulated machine is a CPC 664 with the
   6128's extra 64 KB, but with the 664's ROMs. Games that call the 6128's
   own firmware do not run, such as Magnetic Scrolls' adventures (The Pawn,
-  The Guild of Thieves, Jinxter, Corruption). The memory
-  configurations that CP/M Plus uses (`&C1` to `&C3`) are missing.
+  The Guild of Thieves, Jinxter, Corruption).
+- **CP/M Plus** has not been tried.
 - **Writing to discs.** Discs are read only, so games cannot store high
   scores or saved games on them; F7 and F8 save and load any game instead.
   There is no drive B.
