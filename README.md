@@ -67,7 +67,6 @@ that the CPC runs even without them on the card.
 /cpc/roms/cpc664.rom    the CPC ROMs
 /cpc/roms/amsdos.rom
 /cpc/states/            saved games (F7), made by the app
-/cpc/extra.ram          the CPC's extra memory while it runs, made by the app
 ```
 
 **Discs:** DSK images, standard and extended (EDSK), in drive A. They are
@@ -168,9 +167,7 @@ fire.
 - **Some CPC 6128 games.** The emulated machine is a CPC 664 with the
   6128's extra 64 KB, but with the 664's ROMs. Games that call the 6128's
   own firmware do not run, such as Magnetic Scrolls' adventures (The Pawn,
-  The Guild of Thieves, Jinxter, Corruption). Only one 16 KB page of the
-  extra memory is in the RP2040; the others are on the SD card, so a
-  program that keeps changing between pages runs slowly. The memory
+  The Guild of Thieves, Jinxter, Corruption). The memory
   configurations that CP/M Plus uses (`&C1` to `&C3`) are missing.
 - **Writing to discs.** Discs are read only, so games cannot store high
   scores or saved games on them; F7 and F8 save and load any game instead.

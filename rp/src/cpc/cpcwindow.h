@@ -12,6 +12,8 @@
  *   YM          16 B  YM2149 registers 0..13 and a count (cpcsound.h)
  *   QUIT         2 B  counts the requests to leave the viewer
  *   BOOT_ID      2 B  a number the RP picks at each boot, never 0
+ *   TRACK     8192 B  not for the ST: cpcdisk.cpp's track, in RAM that is
+ *                     free here
  *
  * The ST never writes back. See cpcscreen.h for the screen protocol. The
  * viewer notes QUIT and BOOT_ID at its start: when QUIT changes it returns
@@ -48,7 +50,9 @@ extern uint8_t cpctest_window[];
 #define CPCWINDOW_YM_OFFSET (CPCWINDOW_STAMPS_OFFSET + 2 * CPCWINDOW_LINES)
 #define CPCWINDOW_QUIT_OFFSET (CPCWINDOW_YM_OFFSET + 16)
 #define CPCWINDOW_BOOT_ID_OFFSET (CPCWINDOW_QUIT_OFFSET + 2)
-#define CPCWINDOW_END_OFFSET (CPCWINDOW_BOOT_ID_OFFSET + 2)
+#define CPCWINDOW_TRACK_OFFSET (CPCWINDOW_BOOT_ID_OFFSET + 2)
+#define CPCWINDOW_TRACK_BYTES 8192  // CPCDISK_TRACK_BYTES
+#define CPCWINDOW_END_OFFSET (CPCWINDOW_TRACK_OFFSET + CPCWINDOW_TRACK_BYTES)
 
 // The ROM4 engine serves each 16-bit halfword of ROM_IN_RAM as one m68k
 // word, so a native uint16_t store is the word the ST reads.

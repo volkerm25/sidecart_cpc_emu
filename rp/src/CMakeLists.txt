@@ -157,9 +157,9 @@ pico_add_extra_outputs(${PROJECT_NAME})
 
 # CPC emulator core: frank-cpc's Caprice32 (third_party/frank-cpc, never
 # edited in place) plus the machine and host layer in cpc/. Built from the
-# core: the Z80, the Gate Array's I/O and banking, the PSG's registers, the
-# FDC and the tape (z80.cpp calls into both), and asic.cpp (CPC Plus,
-# referenced by cap32.cpp). Not built: frank-cpc's cpc_adapter.cpp (PSRAM
+# core: the Z80, the Gate Array's I/O and banking, the FDC and the tape
+# (z80.cpp calls into both). Not built: its psg.cpp and asic.cpp (sound
+# synthesis and the CPC Plus, replaced by cpc/cpccorestubs.cpp), frank-cpc's cpc_adapter.cpp (PSRAM
 # and frank-sdk's video and sound, replaced by cpc/cpcmachine.cpp), its
 # crtc.cpp (a CRTC stepped every microsecond, too slow for the RP2040,
 # replaced by the line-based cpc/cpccrtc.cpp), its frank/ platform layer,
@@ -180,12 +180,11 @@ add_custom_command(
 set(CPC_CORE_SOURCES
     ${FRANK_CPC_SRC}/cap32/z80.cpp
     ${FRANK_CPC_SRC}/cap32/cap32.cpp
-    ${FRANK_CPC_SRC}/cap32/psg.cpp
     ${CPC_PATCHED_FDC}
     ${FRANK_CPC_SRC}/cap32/disk.cpp
-    ${FRANK_CPC_SRC}/cap32/tape.cpp
-    ${FRANK_CPC_SRC}/cap32/asic.cpp)
+    ${FRANK_CPC_SRC}/cap32/tape.cpp)
 set(CPC_MACHINE_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpccorestubs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmachine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpccrtc.cpp
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcdisk.cpp)
@@ -195,7 +194,6 @@ target_sources(${PROJECT_NAME} PRIVATE ${CPC_CORE_SOURCES} ${CPC_MACHINE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcinput.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpckeymap.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcmenu.c
-    ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcpages.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcplug.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcroms.c
     ${CMAKE_CURRENT_LIST_DIR}/cpc/cpcscreen.c
@@ -407,9 +405,9 @@ add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
 # with the setup menu: 1,696 bytes at the deepest. PICO_HEAP_SIZE is the heap
 # the link guarantees: a build whose static data leaves less fails to link.
 # Measured: 13.1 KB of heap at the peak after boot and the menu commands.
-# The CPC emulator needs the RAM: 20 KB, still half as much again as the
-# measured peak (Wi-Fi stays off).
-set(CPC_HEAP_SIZE 0x4E00)
+# The CPC emulator needs the RAM: 18.5 KB. Its peak on the device, in the setup
+# menu, is 15,008 bytes, 8,240 of them in use after the boot (menu command C).
+set(CPC_HEAP_SIZE 0x4A00)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_USE_STACK_GUARDS=1

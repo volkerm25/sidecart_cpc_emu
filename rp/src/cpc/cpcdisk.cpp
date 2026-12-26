@@ -24,10 +24,9 @@
 #include "pico/platform.h"
 #endif
 
-// Header and the largest track read: 9 sectors of 512 bytes need 4,864.
 #define DISC_HEADER_SIZE 256
 #define TRACK_HEADER_SIZE 256
-#define TRACK_BYTES 8192
+#define TRACK_BYTES CPCDISK_TRACK_BYTES
 #define NAME_SIZE 64
 
 // The drives without their track arrays (see cpcdisk.h). fdc.cpp only
@@ -51,7 +50,7 @@ static bool fileOpen;
 
 // The cached track: its header and data as read, and the sectors found in
 // them. cachedIndex (track * 2 + side) is core 1's; -1 when none is.
-static uint8_t trackBuffer[TRACK_BYTES];
+static uint8_t *trackBuffer;
 static t_track cacheTrack;
 static int cachedIndex = -1;
 
@@ -59,6 +58,8 @@ static int cachedIndex = -1;
 // put it in the cache.
 static volatile int requestState;
 static volatile int requestIndex;
+
+void cpcdisk_setBuffer(uint8_t *buffer) { trackBuffer = buffer; }
 
 // ---------------------------------------------------------------------------
 // The file

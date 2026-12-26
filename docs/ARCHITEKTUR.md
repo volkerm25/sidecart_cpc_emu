@@ -21,9 +21,9 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   mitgeklont, nicht gebaut.
 - frank-cpc ist für den **RP2350** mit 8 MB PSRAM gebaut (504 MHz, ~10 ms pro Frame).
   Genutzt wird nur der Kern `src/cap32/`: `z80.cpp`, `cap32.cpp` (Gate Array, PPI,
-  I/O, Banking), `crtc.cpp`, `psg.cpp` (nur die AY-Register; Synthese aus mit
+  I/O, Banking), `crtc.cpp`, `psg.cpp` (seit 2026-12-26 ersetzt, Abschnitt 4; nur die AY-Register; Synthese aus mit
   `CPC.snd_enabled = 0`), `fdc.cpp`, `disk.cpp`, `tape.cpp` (z80.cpp ruft hinein),
-  `asic.cpp` (CPC Plus, von cap32.cpp referenziert).
+  `asic.cpp` (CPC Plus, von cap32.cpp referenziert; ebenfalls ersetzt).
 - Nicht gebaut: `cpc_adapter.cpp` (PSRAM, frank-sdk-Video/-Ton), `crtc.cpp`
   (ersetzt durch den eigenen zeilenweisen CRTC `rp/src/cpc/cpccrtc.cpp`, Abschnitt 6),
   `src/frank/`, IPF/capsimg, Cartridges, Dandanator, Multiface II.
@@ -51,32 +51,29 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   Offene Frage: Amstrad hat die Weitergabe der CPC-ROMs mit Emulatoren erlaubt; prüfen,
   ob wir sie dann mitliefern dürfen.
 
-## 4. Speicher (Build nach Phase 2)
+## 4. Speicher (Stand 2026-12-26: 128 KB CPC-RAM)
 
-- Flash: Binary endet bei 0x1004EC10 (~315 KB).
-- RAM (192 KB bis 0x20030000):
-  - `.data` endet bei 0x200038A0 (14,2 KB, darin CRTC ~2 KB und Zeilenumwandler
-    ~1,5 KB). Damit liegt das 16-KB-ausgerichtete `commRing` bei 0x20004000 (in
-    Phase 0, mit crtc.cpp: `.data` 24,7 KB, `commRing` bei 0x20008000). **Nur noch
-    ~1,9 KB bis zur Klippe:** wächst `.data` über 0x20004000, rückt alles 16 KB höher.
-    Der Umwandler ist deshalb mit -O2 gebaut (bei -O3 4 KB, über der Klippe).
-  - Seit 2026-12-19 dazu `pageData` (16 KB, eine Seite des zweiten 64-KB-Blocks eines
-    6128): `.bss` bis 0x2002AEC4, `.data` bis 0x20003B50, Heap-Minimum auf 19,5 KB
-    gesenkt, real ~21 KB. Die Zahlen darunter sind von davor. `cpcmachine.cpp` fängt
-    dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seite
-    bei den RAM-Konfigurationen 4-7 in &4000-&7FFF ein; 1-3 wirken wie beim 664.
-  - Die drei anderen Seiten liegen in `/cpc/extra.ram` auf der SD-Karte (`cpcpages.c`).
-    Beim Wechsel wartet core 1, core 0 schreibt die alte Seite (nur wenn ihre Prüfsumme
-    sich geändert hat) und liest die neue. Gemessen im Host-Test: Tetris 95 benutzt alle
-    vier, im Spiel aber nur Seite 4. Programme, die ständig zwischen Seiten wechseln,
-    werden langsam. Magnetic Scrolls' Spiele brauchen zusätzlich das 6128-ROM (sie
-    rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).
-  - `.bss` bis 0x20026C14 (Phase 4: +11 KB, Track-Puffer 8 KB, Track-Struktur,
-    FatFs-Datei; darin `ram_shadow`, 64 KB CPC-RAM, die
-    Zeilenaufzeichnung `video`, 1,7 KB, und die Tabellen des Umwandlers, ~4 KB).
-  - Heap 24 KB (`CPC_HEAP_SIZE` in `rp/src/CMakeLists.txt`, Template-Spitze 13,1 KB
-    gemessen), danach ~24 KB frei (Phase 0: 12,6 KB).
-- Sparpotenzial: `asic.cpp` .bss 5,5 KB (CPC Plus, unnötig).
+- RAM (192 KB bis 0x20030000): `.data` bis 0x2000386C, `.bss` bis 0x2002A560 (darin
+  `ram_shadow` 64 KB und `pageData` 64 KB), dann der Heap (19.104 Byte, garantiert
+  18.944, `CPC_HEAP_SIZE`), oben ab 0x2002F000 der Befehlsring.
+- Alle vier Seiten des zweiten 64-KB-Blocks eines 6128 liegen im RAM. `cpcmachine.cpp`
+  fängt dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seite
+  bei den RAM-Konfigurationen 4-7 in &4000-&7FFF ein; 1-3 wirken wie beim 664. Bis
+  v0.3.2 war nur eine Seite im RAM, die anderen in `/cpc/extra.ram` auf der SD-Karte.
+  Das Format der Spielstände ist gleich geblieben. Magnetic Scrolls' Spiele brauchen
+  zusätzlich das 6128-ROM (sie rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).
+- Woher die 48 KB kamen:
+  - Protokollpuffer 15,3 KB: `MAX_PROTOCOL_PAYLOAD_SIZE` 256 statt `2048 + 64` ohne
+    Klammern (`payload[]` war 4.160 Byte groß, viermal). Der größte Befehl hat 20 Byte.
+  - Befehlsring 13,3 KB: 4 statt 16 KB und oben im RAM (`.comm_ring`), wo die Ausrichtung
+    keine Lücke lässt. Die frühere Klippe bei 0x20004000 (`.data` durfte nicht darüber
+    wachsen) gibt es damit nicht mehr.
+  - Track-Puffer 8 KB: im ungenutzten Ende des Cartridge-Fensters (`CPCWINDOW_TRACK`).
+  - `psg.cpp` und `asic.cpp` des Kerns 7 KB: ersetzt durch `cpccorestubs.cpp` (AY-Register
+    ohne Synthese, CPC Plus gar nicht).
+  - Zustand des Wi-Fi-Treibers 2,4 KB (`CPC_NO_WIFI`), Heap-Garantie 1 KB.
+- Setup-Menü `C` zeigt den Heap: belegt, Spitze, Größe. Auf dem Gerät nach dem Start
+  8.240, 15.008 und 19.104 Byte.
 - **Linkerskript** (`rp/src/memmap_rp.ld`): frank-cpc markiert Z80, CRTC, PSG und
   I/O als `.time_critical.*` (→ RAM). Bei -O3 ist der Z80-Code allein ~104 KB.
   Deshalb holt die `.text`-Regel `.time_critical.z80/.cap32/.psg` in den Flash.
@@ -377,7 +374,7 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 
-- RAM-Klippe: `commRing` ist 16-KB-ausgerichtet (siehe Abschnitt 4).
+- Auf ihre Größe ausgerichtete DMA-Ringe ans obere Ende des RAM legen (Abschnitt 4).
 - Flash schreiben nur mit gestopptem core 1; core 1 läuft aus dem Flash (XIP).
 - Kein Debug-Probe: `make deploy` (Release-Build mit Dev-UUID) bzw. `make upload
   launch`, sobald der Nutzer „Booster läuft“ sagt. Keine serielle Konsole; Diagnose

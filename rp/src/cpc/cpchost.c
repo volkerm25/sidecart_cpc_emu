@@ -17,16 +17,19 @@
 #include "cpccrtc.h"
 #include "cpcdisk.h"
 #include "cpcmachine.h"
-#include "cpcpages.h"
 #include "cpcplug.h"
 #include "cpcroms.h"
 #include "cpcscreen.h"
 #include "cpcsound.h"
+#include "cpcwindow.h"
 #include "ff.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/systick.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
+
+_Static_assert(CPCWINDOW_TRACK_BYTES == CPCDISK_TRACK_BYTES,
+               "the window's space for the disc's track");
 
 static CpcMachineRoms roms;
 
@@ -128,6 +131,7 @@ bool cpchost_start(void) {
   // Core 1 is not running yet: the CPC's RAM is free to read the ROMs
   // through.
   if (!cpcroms_load(cpcmachine_ram(), 65536, &roms)) return false;
+  cpcdisk_setBuffer(CPCWINDOW_BASE + CPCWINDOW_TRACK_OFFSET);
   cpcscreen_init();
   cpcvideo_setHooks(cpcscreen_postLine, cpcscreen_postFrameEnd);
   multicore_launch_core1(core1Main);
@@ -148,11 +152,10 @@ void cpchost_setPaused(bool paused) {
   pauseRequested = paused;
   if (!paused || !hostRunning) return;
   // Core 1 stops between two frames. It may be waiting for a track
-  // or a page of memory meanwhile, which this serves.
+  // meanwhile, which this serves.
   absolute_time_t until = make_timeout_time_ms(1000);
   while (!pausedNow && absolute_time_diff_us(get_absolute_time(), until) > 0) {
     cpcdisk_poll();
-    cpcpages_poll();
   }
   // Let the converter take the lines core 1 posted before it stopped.
   while (multicore_fifo_rvalid()) tight_loop_contents();
@@ -226,7 +229,6 @@ static bool pauseForSaving(void) {
     while (frameCount == frames &&
            absolute_time_diff_us(get_absolute_time(), until) > 0) {
       cpcdisk_poll();
-      cpcpages_poll();
     }
   }
   return false;
@@ -285,7 +287,7 @@ static const char *openState(const char *path, FIL *file,
   header->disc[CPCHOST_NAME_SIZE - 1] = '\0';
   // The size this build reads, and up to four pages.
   unsigned size = cpcmachine_stateSize();
-  if (header->size < size || (header->size - size) % CPCPAGES_BYTES != 0) {
+  if (header->size < size || (header->size - size) % CPCMACHINE_PAGE_BYTES != 0) {
     f_close(file);
     return "State from another version";
   }

@@ -24,6 +24,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 #include "disk.h"
@@ -34,6 +35,11 @@ t_track *cpcdisk_track(t_drive *drive, unsigned track, unsigned side);
 
 extern "C" {
 #endif
+
+// Where the track is kept: CPCDISK_TRACK_BYTES, enough for 9 sectors of 512
+// bytes (4,864) and most copy protections. Before any other call.
+#define CPCDISK_TRACK_BYTES 8192
+void cpcdisk_setBuffer(uint8_t *buffer);
 
 // Core 0, while core 1 is paused or not running: put the image at path into
 // drive A (the drive's head stays where it is). NULL if it went in, else

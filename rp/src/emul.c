@@ -8,6 +8,7 @@
 
 #include "emul.h"
 
+#include <malloc.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -20,7 +21,6 @@
 #include "cpcinput.h"
 #include "cpcmenu.h"
 #include "cpcmachine.h"
-#include "cpcpages.h"
 #include "cpcroms.h"
 #include "constants.h"
 #include "debug.h"
@@ -145,7 +145,6 @@ static void emul_serviceFor(uint32_t ms) {
   while (absolute_time_diff_us(get_absolute_time(), until) > 0) {
     chandler_loop();
     cpcdisk_poll();
-    cpcpages_poll();
   }
 }
 
@@ -292,6 +291,14 @@ void cmdCpc(const char *arg) {
            (unsigned long)(st.crtcWindowUs / CPCHOST_WINDOW_FRAMES),
            (unsigned long)((st.busyWindowUs - st.crtcWindowUs) /
                            CPCHOST_WINDOW_FRAMES));
+  term_printString(line);
+  // The heap: what is allocated now, the most sbrk has handed out so far
+  // (malloc never gives it back), and all there is up to the capture ring.
+  extern char __end__, __StackLimit;
+  struct mallinfo heap = mallinfo();
+  snprintf(line, sizeof(line), "heap %lu peak %lu of %lu\n",
+           (unsigned long)heap.uordblks, (unsigned long)heap.arena,
+           (unsigned long)(&__StackLimit - &__end__));
   term_printString(line);
   // The upper part of the CPC's MODE 1 text screen.
   for (int row = 0; row < 12; row++) {
@@ -732,7 +739,6 @@ void emul_start() {
     chandler_loop();
     // The CPC's disc drive (core 1 waits for its tracks) and file menu.
     cpcdisk_poll();
-    cpcpages_poll();
     cpcinput_poll();
     cpcmenu_poll();
     if (chandler_consumeStBoot()) {
@@ -753,7 +759,7 @@ void emul_start() {
         display_refresh();
       }
     }
-#if PICO_CYW43_ARCH_POLL
+#if PICO_CYW43_ARCH_POLL && !CPC_NO_WIFI
     // Wi-Fi every 10 ms, which is plenty for lwIP's timers and leaves the
     // loop to the command ring. Polling on every pass also works: a HardFault
     // inside cyw43_arch_poll() once blamed on it was the debug probe's tooling

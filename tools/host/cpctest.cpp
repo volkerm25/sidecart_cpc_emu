@@ -313,6 +313,8 @@ int main(int argc, char **argv) {
   CpcMachineRoms roms = {rom.data(), rom.data() + 16384,
                          amsdos.empty() ? nullptr : amsdos.data()};
   cpcmachine_init(&roms);
+  static uint8_t track[CPCDISK_TRACK_BYTES];
+  cpcdisk_setBuffer(track);
 #ifdef CPCTEST_REF
   refglue_init(takeLine);
 #else

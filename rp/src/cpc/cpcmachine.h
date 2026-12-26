@@ -55,6 +55,7 @@ bool cpcmachine_canSaveState(void);
 
 // The bytes of a saved state, without the pages of a 6128's second 64 KB
 // that the program has used: 16 KB each, at its end.
+#define CPCMACHINE_PAGE_BYTES 16384u
 unsigned cpcmachine_stateSize(void);
 
 // Core 0, core 1 stopped between two frames: write the state through io, or read

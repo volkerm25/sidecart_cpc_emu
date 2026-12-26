@@ -250,6 +250,17 @@ SECTIONS
         __HeapLimit = .;
     } > RAM
 
+    /* The ROM3 capture ring (commemul.c, 4 KB), which the DMA needs aligned
+     * to its size: at the top of RAM, which is so aligned, instead of at the
+     * start of .bss, where the alignment leaves a gap. The heap stops below
+     * it. */
+    .comm_ring (ORIGIN(RAM) + LENGTH(RAM) - 0x1000) (NOLOAD) :
+    {
+        KEEP(*(.comm_ring*))
+    } > RAM
+    ASSERT(SIZEOF(.comm_ring) == 0x1000,
+           "commemul.c's ring changed size: change .comm_ring to match")
+
     /* .stack*_dummy section doesn't contains any symbols. It is only
      * used for linker to calculate size of stack sections, and assign
      * values to stack symbols later
@@ -317,11 +328,11 @@ SECTIONS
 
 
     /* stack limit is poorly named, but historically is maximum heap ptr.
-     * The heap stops where RAM ends: ROM_IN_RAM right above it is the
-     * cartridge window the ST reads, and a heap allowed to grow into it hands
-     * out addresses inside the image. The SDK's sbrk refuses to go past this
-     * symbol, so malloc returns NULL instead. */
-    __StackLimit = ORIGIN(RAM) + LENGTH(RAM);
+     * The heap stops below the capture ring at the top of RAM: ROM_IN_RAM
+     * right above it is the cartridge window the ST reads, and a heap allowed
+     * to grow into it hands out addresses inside the image. The SDK's sbrk
+     * refuses to go past this symbol, so malloc returns NULL instead. */
+    __StackLimit = ADDR(.comm_ring);
     __StackOneTop = ORIGIN(SCRATCH_X) + LENGTH(SCRATCH_X);
     __StackTop = ORIGIN(SCRATCH_Y) + LENGTH(SCRATCH_Y);
     __StackOneBottom = __StackOneTop - SIZEOF(.stack1_dummy);

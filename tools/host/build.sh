@@ -18,7 +18,7 @@ done
 cmake -DFDC_SOURCE="$CORE/cap32/fdc.cpp" -DFDC_PATCHED="$OUT/fdc.cpp" \
       -P "$ROOT/rp/src/cpc/patch_fdc.cmake"
 g++ "${FLAGS[@]}" -w -c "$OUT/fdc.cpp" -o "$OUT/fdc.o"
-for f in cpcmachine cpccrtc; do
+for f in cpcmachine cpccrtc cpccorestubs; do
   g++ "${FLAGS[@]}" -Wall -c "$ROOT/rp/src/cpc/$f.cpp" -o "$OUT/$f.o"
 done
 g++ "${FLAGS[@]}" -Wall -Wextra -DCPC_HOST_TEST -c "$ROOT/rp/src/cpc/cpcdisk.cpp" \
@@ -33,14 +33,12 @@ gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
 gcc -std=c11 -O2 -Wall -Wextra -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcplug.c" -o "$OUT/cpcplug.o"
 gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
-    -c "$ROOT/rp/src/cpc/cpcpages.c" -o "$OUT/cpcpages.o"
-gcc -std=c11 -O2 -Wall -Wextra -DCPC_HOST_TEST -I"$ROOT/rp/src/cpc" \
     -c "$ROOT/rp/src/cpc/cpcsound.c" -o "$OUT/cpcsound.o"
-COMMON=("$OUT"/{z80,cap32,psg,fdc,disk,asic,tape,cpcmachine,cpckeymap,cpcdisk,cpcautotype,cpcpages,cpcplug}.o)
+COMMON=("$OUT"/{z80,cap32,fdc,disk,tape,cpcmachine,cpckeymap,cpcdisk,cpcautotype,cpcplug}.o)
 WRAP=-Wl,--wrap=_Z10crtc_cyclei,--wrap=_Z15z80_OUT_handler8reg_pairh
 g++ "${FLAGS[@]}" -Wall -DCPC_HOST_TEST "$HERE/cpctest.cpp" "${COMMON[@]}" \
-    "$OUT/cpccrtc.o" "$OUT/cpcscreen.o" "$OUT/cpcsound.o" \
+    "$OUT/cpccrtc.o" "$OUT/cpccorestubs.o" "$OUT/cpcscreen.o" "$OUT/cpcsound.o" \
     $WRAP -o "$OUT/cpctest"
 g++ "${FLAGS[@]}" -Wall -DCPCTEST_REF "$HERE/cpctest.cpp" "${COMMON[@]}" \
-    "$OUT/crtc.o" "$OUT/refglue.o" $WRAP -o "$OUT/cpctest_ref"
+    "$OUT/crtc.o" "$OUT/asic.o" "$OUT/psg.o" "$OUT/refglue.o" $WRAP -o "$OUT/cpctest_ref"
 echo "built $OUT/cpctest and $OUT/cpctest_ref"
