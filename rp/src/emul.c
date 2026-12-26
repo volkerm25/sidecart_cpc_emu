@@ -276,12 +276,14 @@ void cmdCpc(const char *arg) {
   snprintf(line, sizeof(line), "PC %04X SP %04X AF %04X HL %04X IM%u\n",
            st.regs.pc, st.regs.sp, st.regs.af, st.regs.hl, st.regs.im);
   term_printString(line);
-  // Core 1's load: emulating time per frame against the 19,968 us a CPC
-  // frame may take, on average over the window and for the longest frame.
+  // Core 1's load: the share of the window it emulated (in turbo too), and the
+  // longest frame against the 19,968 us a CPC frame may take.
   uint32_t busyPerFrame = st.busyWindowUs / CPCHOST_WINDOW_FRAMES;
   snprintf(line, sizeof(line), "fps %lu.%lu  load %lu%%  worst %lu%%\n",
            (unsigned long)(fps10 / 10), (unsigned long)(fps10 % 10),
-           (unsigned long)(busyPerFrame * 100 / CPCHOST_FRAME_US),
+           (unsigned long)(st.lastWindowUs ? (uint64_t)st.busyWindowUs * 100 /
+                                                st.lastWindowUs
+                                          : 0),
            (unsigned long)(st.worstFrameUs * 100 / CPCHOST_FRAME_US));
   term_printString(line);
   snprintf(line, sizeof(line), "busy %lu us/frame (worst %lu)\n",
