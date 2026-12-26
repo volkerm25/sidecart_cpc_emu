@@ -1,7 +1,7 @@
 {
   "uuid": "<APP_UUID>",
   "name": "Amstrad CPC Emulator",
-  "description": "Amstrad CPC 664 emulator: the RP2040 runs the CPC, the Atari ST shows the picture, plays the sound on its YM2149 and supplies keyboard and joystick. DSK disc images and the CPC ROMs from the SD card. <a target='_blank' href='https://github.com/volkerm25/sidecart_cpc_emu#what-you-need'>Learn more</a>",
+  "description": "Amstrad CPC 6128 and 664 emulator: the RP2040 runs the CPC, the Atari ST shows the picture, plays the sound on its YM2149 and supplies keyboard and joystick. DSK disc images and the CPC ROMs from the SD card. <a target='_blank' href='https://github.com/volkerm25/sidecart_cpc_emu#what-you-need'>Learn more</a>",
   "image": "https://raw.githubusercontent.com/volkerm25/sidecart_cpc_emu/main/icon.png",
   "tags": [
     "Emulator",

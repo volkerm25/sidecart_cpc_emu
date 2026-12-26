@@ -1,6 +1,6 @@
 /**
  * File: cpcmachine.cpp
- * Description: The CPC 664 around the Caprice32 core (see cpcmachine.h).
+ * Description: The CPC around the Caprice32 core (see cpcmachine.h).
  * License: GPL v3
  *
  * frank-cpc's core keeps a shadow of the lower 64 KB of CPC RAM in SRAM
@@ -183,6 +183,20 @@ extern "C" void __wrap__Z15z80_OUT_handler8reg_pairh(reg_pair port, byte val) {
 
 uint8_t *cpcmachine_ram(void) { return ram_shadow; }
 
+bool cpcmachine_is6128(void) { return CPC.model == 2; }
+
+void cpcmachine_setRoms(const CpcMachineRoms *roms) {
+  CPC.model = roms->is6128 ? 2 : 1;
+  // The core never writes through ROM pointers (writes go to the RAM
+  // underneath), so the const ROMs in flash can stand behind them.
+  pbROM = const_cast<byte *>(roms->os);
+  pbROMlo = pbROM;
+  pbROMhi = const_cast<byte *>(roms->basic);
+  pbExpansionROM = pbROMhi;
+  memmap_ROM[0] = pbROMhi;
+  memmap_ROM[7] = const_cast<byte *>(roms->amsdos);  // or none
+}
+
 void cpcmachine_init(const CpcMachineRoms *roms) {
   std::memset(&z80, 0, sizeof(z80));
   std::memset(&CPC, 0, sizeof(CPC));
@@ -195,8 +209,7 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
   std::memset(memmap_ROM, 0, sizeof(memmap_ROM));
   std::memset(keyboard_matrix, 0xff, sizeof(keyboard_matrix));
 
-  CPC.model = 1;  // 664
-  CPC.ram_size = 64;
+  CPC.ram_size = 64;  // the second 64 KB are pageData, not the core's
   CPC.speed = DEF_SPEED_SETTING;
   CPC.jumpers = 0x1e;  // Amstrad, 50 Hz
   CPC.scr_bpp = 8;
@@ -211,18 +224,10 @@ void cpcmachine_init(const CpcMachineRoms *roms) {
   CPC.limit_speed = 1;
 
   pbRAM = ram_shadow;
-  // The core never writes through ROM pointers (writes go to the RAM
-  // underneath), so the const ROMs in flash can stand behind them.
-  pbROM = const_cast<byte *>(roms->os);
-  pbROMlo = pbROM;
-  pbROMhi = const_cast<byte *>(roms->basic);
-  pbExpansionROM = pbROMhi;
-  memmap_ROM[0] = pbROMhi;
-  if (roms->amsdos != nullptr) {
-    memmap_ROM[7] = const_cast<byte *>(roms->amsdos);
-  }
-
+  // The model after emulator_init, which would give a 6128 a ram_size of
+  // 128: the core would then use 64 KB behind ram_shadow.
   emulator_init();
+  cpcmachine_setRoms(roms);
   cpcmachine_reset();
 }
 

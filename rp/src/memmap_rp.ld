@@ -23,9 +23,11 @@
 
 MEMORY
 {
-    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 1024k  /* The first 1024kb available */
+    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 992k  /* The first 1024kb, less CPCROMS_6128_FLASH */
+    /* OS and BASIC of the CPC 6128 (cpc/cpcroms.c), 32 KB. */
+    CPCROMS_6128_FLASH(r) : ORIGIN = 0x100F8000, LENGTH = 32k
     ROM_TEMP(rw) : ORIGIN = 0x10100000, LENGTH = 128k /* Store the 128KB ROM loaded here */
-    /* The CPC's ROMs (cpc/cpcroms.c), copied from the SD card: OS, BASIC
+    /* The CPC's ROMs (cpc/cpcroms.c), copied from the SD card: the 664's OS, BASIC
        and AMSDOS (16 KB each), then a 4 KB descriptor sector. The top
        52 KB of ROM_TEMP, whose image for the ST must end below these and the
        expansion ROMs (see the ASSERT after .rom_temp). */
@@ -49,6 +51,7 @@ MEMORY
 }
 
 __cpcroms_flash_start = ORIGIN(CPCROMS_FLASH);
+__cpcroms_6128_flash_start = ORIGIN(CPCROMS_6128_FLASH);
 __cpcplug_flash_start = ORIGIN(CPCPLUG_FLASH);
 
 ENTRY(_entry_point)

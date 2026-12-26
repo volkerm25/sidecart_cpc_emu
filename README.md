@@ -2,7 +2,7 @@
 
 Play Amstrad CPC games on your Atari ST. This microfirmware app turns the
 [SidecarTridge Multi-device](https://docs.sidecartridge.com/sidecartridge-multidevice/)
-into an Amstrad CPC 664: the cartridge's RP2040 runs the CPC, and the
+into an Amstrad CPC 6128 or 664: the cartridge's RP2040 runs the CPC, and the
 Atari ST shows its picture, plays its sound on the YM2149 and lends it
 keyboard and joystick. Disc images come from the cartridge's SD card.
 
@@ -20,8 +20,10 @@ store's **Testing** channel. Many games run, but not all; the
 - A joystick in the ST's joystick port (port 1, not the mouse port).
 - The **CPC ROMs**, which are Amstrad's and not part of this app. Take
   them from your own machine or from an installation of a CPC emulator:
-  - `cpc664.rom` (32 KB): the CPC 664's operating system followed by
-    BASIC 1.1. Required.
+  - `cpc6128.rom` (32 KB): the CPC 6128's operating system followed by
+    BASIC 1.1.
+  - `cpc664.rom` (32 KB): the same for the CPC 664. One of the two is
+    required; with both you can change between the models.
   - `amsdos.rom` (16 KB): the disc operating system. Without it the CPC
     starts, but cannot use discs.
 
@@ -35,8 +37,8 @@ To install it from the Booster:
    **Testing** channel, find **Amstrad CPC Emulator** and click
    **Download**.
 2. Copy the ROM files to the folder `/cpc/roms` of the SD card. These
-   names work too: `664.rom` for the system ROM, `amsdos_0.5.rom` for
-   AMSDOS. The app creates `/cpc` and `/cpc/roms` at its first start if
+   names work too: `6128.rom` and `664.rom` for the system ROMs,
+   `amsdos_0.5.rom` for AMSDOS. The app creates `/cpc` and `/cpc/roms` at its first start if
    they are missing, so you can also launch it once and then copy the
    ROMs.
 3. Launch **Amstrad CPC Emulator** from the Booster.
@@ -64,7 +66,8 @@ that the CPC runs even without them on the card.
 /cpc/                   disc images and expansion ROMs
 /cpc/Some Game.dsk
 /cpc/Some Game.rom
-/cpc/roms/cpc664.rom    the CPC ROMs
+/cpc/roms/cpc6128.rom   the CPC ROMs, for one model or both
+/cpc/roms/cpc664.rom
 /cpc/roms/amsdos.rom
 /cpc/states/            saved games (F7), made by the app
 ```
@@ -91,13 +94,13 @@ When the ST boots with the cartridge, it shows the app's setup menu:
 | **E** | Leave to the GEM desktop |
 | **X** | Back to the Booster |
 
-The line `CPC ROMs` says which ROMs were found ("664, AMSDOS") or what is
+The line `CPC ROMs` says which ROMs were found ("6128, 664, AMSDOS") or what is
 missing. A short press on the cartridge's SELECT button restarts the app,
 for instance after you have copied files to the card.
 
 ### Playing
 
-Press **F**: the CPC 664 starts on the ST with BASIC's `Ready`. Press
+Press **F**: the CPC starts on the ST with BASIC's `Ready`. Press
 **F10** for the file menu, which lists the disc images and ROMs in
 `/cpc` by name:
 
@@ -109,6 +112,7 @@ Press **F**: the CPC 664 starts on the ST with BASIC's `Ready`. Press
 | **Space** | Insert the disc without a reset (the next disc of a game) |
 | **E** | Empty drive A and take the ROMs out (which resets the CPC) |
 | **R** | Reset the CPC |
+| **M** | Change between CPC 6128 and CPC 664 (which resets the CPC) |
 | **Q** | Leave the CPC and return to the desktop |
 | **F10** or **Esc** | Close the menu |
 
@@ -123,6 +127,10 @@ For a ROM, **Return** plugs in all parts of the program, whichever you
 choose, and types its command, such as `|TETRIS`. If the ROM has several
 commands, the CPC stops at `Ready` and you type the one you want. The
 ROMs stay in until you start a disc, press **E** or restart the app.
+
+The app remembers the model you choose with **M**. Until you choose, it is
+the 6128 if its ROM is there. The 664 has 128 KB too, as with a memory
+expansion. **F8** changes to the model a game was saved on.
 
 ### Saving and loading a game
 
@@ -164,10 +172,6 @@ fire.
 
 ## What does not work yet
 
-- **Some CPC 6128 games.** The emulated machine is a CPC 664 with the
-  6128's extra 64 KB, but with the 664's ROMs. Games that call the 6128's
-  own firmware do not run, such as Magnetic Scrolls' adventures (The Pawn,
-  The Guild of Thieves, Jinxter, Corruption).
 - **CP/M Plus** has not been tried.
 - **Writing to discs.** Discs are read only, so games cannot store high
   scores or saved games on them; F7 and F8 save and load any game instead.
@@ -187,7 +191,7 @@ fire.
 
 ## When something goes wrong
 
-- **"CPC ROMs: no cpc664.rom in /cpc/roms" or "bad …"** in the setup
+- **"CPC ROMs: no cpc6128.rom or cpc664.rom" or "bad …"** in the setup
   menu: check the folder `/cpc/roms` and the file sizes (32 KB, 16 KB),
   then press SELECT.
 - **A game hangs:** go back to the setup menu and press **C**. It shows

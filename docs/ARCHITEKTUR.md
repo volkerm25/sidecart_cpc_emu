@@ -43,8 +43,14 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
 
 - `rp/src/cpc/cpcroms.c`: ROMs von der SD-Karte `/cpc/roms/` in den Flash-Bereich
   `CPCROMS_FLASH` (0x10113000, 52 KB, oberes Ende von `ROM_TEMP`): OS, BASIC, AMSDOS
-  je 16 KB, dann ein Deskriptor-Sektor (zuletzt geschrieben). `cpc664.rom` (32 KB, OS
-  + BASIC) Pflicht, `amsdos.rom` (16 KB) optional. Danach läuft der CPC auch ohne
+  je 16 KB, dann ein Deskriptor-Sektor (vor jeder Änderung gelöscht, zuletzt
+  geschrieben). OS und BASIC des 6128 liegen in `CPCROMS_6128_FLASH` (0x100F8000, 32 KB,
+  vom Ende der Region `FLASH` abgezweigt). `cpc6128.rom` oder `cpc664.rom` (je 32 KB, OS
+  + BASIC) Pflicht, `amsdos.rom` (16 KB) optional.
+  M im F10-Menü wechselt das Modell und merkt es sich (`MODEL` in der App-Konfiguration,
+  Vorgabe 6128); Spielstände des 6128 haben die Kennung `CPCST612`, F8 stellt das Modell um.
+  Für den Kern hat auch der 6128 nur 64 KB (`CPC.ram_size`); `emulator_init` würde beim
+  Modell 6128 auf 128 erhöhen, deshalb wird das Modell erst danach gesetzt. Danach läuft der CPC auch ohne
   Karte. `CPC_ROMS_IN_RAM=1` legt das untere ROM (OS) ins RAM – noch nicht gemessen.
 - Amstrad-ROMs sind nicht im Repo. frank-cpc liefert sie in `sdcard/cpc.zip` mit
   (Ordner `cpc/rom/`). Zum Testen liegen Kopien in `sdcard/cpc/roms/` (gitignored).
@@ -61,7 +67,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   bei den RAM-Konfigurationen 1-7 ein (`configBanks`; 1-3 benutzt CP/M Plus). Bis
   v0.3.2 war nur eine Seite im RAM, die anderen in `/cpc/extra.ram` auf der SD-Karte.
   Das Format der Spielstände ist gleich geblieben. Magnetic Scrolls' Spiele brauchen
-  zusätzlich das 6128-ROM (sie rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor).
+  zusätzlich das 6128-ROM (sie rufen &BD5B, KL RAM SELECT, auf dem 664 der Zeileneditor);
+  auf dem PC laufen Guild of Thieves, Jinxter und Corruption damit bis ins Spiel.
 - Woher die 48 KB kamen:
   - Protokollpuffer 15,3 KB: `MAX_PROTOCOL_PAYLOAD_SIZE` 256 statt `2048 + 64` ohne
     Klammern (`payload[]` war 4.160 Byte groß, viermal). Der größte Befehl hat 20 Byte.

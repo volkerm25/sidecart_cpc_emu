@@ -1,6 +1,6 @@
 /**
  * File: cpcmachine.h
- * Description: The Amstrad CPC 664 around the Caprice32 core (frank-cpc,
+ * Description: The Amstrad CPC 664 or 6128 around the Caprice32 core (frank-cpc,
  * third_party/frank-cpc/src/cap32): RAM, ROMs, the frame loop, and what
  * the host reads back. Replaces frank-cpc's cpc_adapter.cpp, which keeps
  * everything in PSRAM and drives frank-sdk's video and sound.
@@ -20,8 +20,9 @@ extern "C" {
 #endif
 
 // The ROMs the machine maps. os and basic are 16 KB each, amsdos 16 KB or
-// NULL (no disc ROM: the 664 then starts without AMSDOS).
+// NULL (no disc ROM: the CPC then starts without AMSDOS).
 typedef struct {
+  bool is6128;            // which machine os and basic are for
   const uint8_t *os;      // lower ROM, &0000-&3FFF
   const uint8_t *basic;   // upper ROM 0, &C000-&FFFF
   const uint8_t *amsdos;  // upper ROM 7, or NULL
@@ -31,8 +32,16 @@ typedef struct {
 // (the ROM loader reads files through it).
 uint8_t *cpcmachine_ram(void);
 
-// Cold-start a CPC 664 with 64 KB RAM.
+// Cold-start the CPC. A 664 has the 6128's second 64 KB too, as with a memory
+// expansion.
 void cpcmachine_init(const CpcMachineRoms *roms);
+
+// Make it the machine these ROMs are for. The CPC must be stopped, and reset
+// (or a state loaded) before it goes on. Expansion ROMs stay plugged in.
+void cpcmachine_setRoms(const CpcMachineRoms *roms);
+
+// Which of the two it is.
+bool cpcmachine_is6128(void);
 
 // Plug count ROMs of 16 KB into the expansion ROM numbers from 1 on (0: take
 // all out). They must stay where they are. The CPC must be stopped and then
