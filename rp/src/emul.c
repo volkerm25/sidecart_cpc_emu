@@ -222,22 +222,22 @@ static char atariLineShown[TERM_SCREEN_SIZE_X] = {0};
 static void menu(void) {
   menuScreenActive = true;
   showTitle();
-  // As many rows as the template's menu: the page has 24, and a menu that
-  // scrolls moves the SSID, SELECT and SD card lines away from the rows
-  // term_refreshMenuLiveInfo rewrites. A line of all 40 columns takes two
-  // rows (the cursor wraps, then the newline).
+  // At most 24 rows: a menu that scrolls moves the SELECT and SD card lines
+  // away from the rows term_refreshMenuLiveInfo rewrites. A line of all 40
+  // columns takes two rows (the cursor wraps, then the newline).
   term_printString("\n");
   term_printString("[S]ettings | [F]irmware | [C]PC status\n");
   term_printString("[E]xit desktop | [X] Back to Booster\n");
+  term_printString("\n");
   atariLine(atariLineShown, sizeof(atariLineShown));
   term_printString(atariLineShown);
   term_printString("\n");
   char romLine[TERM_SCREEN_SIZE_X + 2];
-  snprintf(romLine, sizeof(romLine), "CPC ROMs: %s\n", cpcroms_status());
+  snprintf(romLine, sizeof(romLine), "CPC ROMs  : %s\n", cpcroms_status());
   term_printString(romLine);
 
-  // Display network information
-  term_printNetworkInfo();
+  // SELECT and the SD card
+  term_printDeviceInfo();
 
   term_printString("\n");
   term_printString("Select an option: ");
@@ -425,7 +425,7 @@ static void preinit() {
   // Show the title
   showTitle();
   term_printString("\n\n");
-  term_printString("Configuring network... please wait...\n");
+  term_printString("Starting... please wait...\n");
 
   display_refresh();
 }

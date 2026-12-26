@@ -192,7 +192,7 @@ fire.
 
 ## When something goes wrong
 
-- **"CPC ROMs: no cpc6128.rom or cpc664.rom" or "bad …"** in the setup
+- **"no cpc6128.rom or cpc664.rom" or "bad …"** after `CPC ROMs` in the setup
   menu: check the folder `/cpc/roms` and the file sizes (32 KB, 16 KB),
   then press SELECT.
 - **A game hangs:** go back to the setup menu and press **C**. It shows
