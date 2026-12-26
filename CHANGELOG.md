@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.4.0 (2026-12-26) - release
+
+The CPC 6128, readable text under pictures, and a turbo.
+
+- **CPC 6128.** Copy its ROM as `cpc6128.rom` to `/cpc/roms`, next to or
+  instead of `cpc664.rom`. **M** in the F10 menu changes between the two
+  models, and the app remembers the choice; until then it is the 6128 if
+  its ROM is there. Games that need the 6128's own firmware now run, such
+  as The Guild of Thieves. F8 changes to the model a game was saved on.
+- **All 128 KB in the cartridge's memory.** Three of the four extra 16 KB
+  pages were in a file on the SD card, so programs that keep changing
+  between them ran slowly. `/cpc/extra.ram` is no longer used and can be
+  deleted. The memory configurations `&C1` to `&C3`, which CP/M Plus uses,
+  are there too.
+- **80-column text below a picture** is readable: the ST changes from low
+  to medium resolution on the way down the screen.
+- **Turbo:** **T** in the F10 menu runs the CPC at up to twice its speed,
+  for text adventures that load from the disc all the time.
+- **A tidier setup menu** without the network lines, which this app does
+  not use. Its **C** also shows how much memory is in use.
+- States saved with v0.3.0 to v0.3.2 still load, on the 664.
+
 ## v0.3.2 (2026-12-23) - release
 
 - **The bottom border no longer closes for a frame.** About every 20 s

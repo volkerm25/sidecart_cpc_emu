@@ -60,8 +60,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
 
 ## 4. Speicher (Stand 2026-12-26: 128 KB CPC-RAM)
 
-- RAM (192 KB bis 0x20030000): `.data` bis etwa 0x20003A00, `.bss` bis 0x2002A73C (darin
-  `ram_shadow` 64 KB und `pageData` 64 KB), dann der Heap (18.628 Byte, garantiert
+- RAM (192 KB bis 0x20030000): `.data` bis etwa 0x20003A00, `.bss` bis 0x20029BB0 (darin
+  `ram_shadow` 64 KB und `pageData` 64 KB), dann der Heap (21.584 Byte, garantiert
   18.432, `CPC_HEAP_SIZE`), oben ab 0x2002F000 der Befehlsring.
 - Alle vier Seiten des zweiten 64-KB-Blocks eines 6128 liegen im RAM. `cpcmachine.cpp`
   fängt dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seiten
@@ -81,7 +81,8 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
     ohne Synthese, CPC Plus gar nicht).
   - Zustand des Wi-Fi-Treibers 2,4 KB (`CPC_NO_WIFI`), Heap-Garantie 1 KB.
 - Setup-Menü `C` zeigt den Heap: belegt, Spitze, Größe. Auf dem Gerät nach dem Start
-  8.240, 15.008 und 19.104 Byte.
+  8.240, 15.008 und 19.104 Byte (noch mit den Netzwerkzeilen im Setup-Menü, deren
+  Puffer 3 KB belegten).
 - **Linkerskript** (`rp/src/memmap_rp.ld`): frank-cpc markiert Z80, CRTC, PSG und
   I/O als `.time_critical.*` (→ RAM). Bei -O3 ist der Z80-Code allein ~104 KB.
   Deshalb holt die `.text`-Regel `.time_critical.z80/.cap32/.psg` in den Flash.
@@ -367,6 +368,12 @@ In Low-Res verlor der Text jede zweite Spalte. Übernommen aus dem Pico-2-W-Proj
   bevor er das Bild zeigt (höchstens 12 VBL).
 - MODE 2 über einem anderen Modus bleibt in Low-Res (Pixelpaare).
 
+## 6h. Turbo
+
+`T` im F10-Menü: Core 1 taktet die Frames mit 9.984 statt 19.968 µs, der ST bekommt nur
+jeden zweiten. Reicht die Rechenzeit nicht für das Doppelte, läuft der CPC so schnell er
+kann. Anlass: Guild of Thieves lädt ständig von der Disc.
+
 ## 7. Phasenplan
 
 0. **Machbarkeit** – erledigt: Kern auf core 1, ROMs von SD in Flash, Messung im Menü
@@ -393,6 +400,9 @@ In Low-Res verlor der Text jede zweite Spalte. Übernommen aus dem Pico-2-W-Proj
    Abschnitt 6a).
 10. **v0.3.2** – der untere Rand bleibt in jedem Bild offen (Timer B unterbricht Timer C
     und den Tastatur-Handler, Abschnitt 6a).
+11. **v0.4.0** – CPC 6128 mit eigenem ROM (Abschnitt 3), 128 KB ganz im RAM und die
+    Konfigurationen 1-3 (Abschnitt 4), 80-Zeichen-Text unter einem Bild (Abschnitt 6g),
+    Turbo (Abschnitt 6h), Setup-Menü ohne Netzwerkzeilen.
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 
