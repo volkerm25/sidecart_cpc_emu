@@ -405,9 +405,9 @@ add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
 # with the setup menu: 1,696 bytes at the deepest. PICO_HEAP_SIZE is the heap
 # the link guarantees: a build whose static data leaves less fails to link.
 # Measured: 13.1 KB of heap at the peak after boot and the menu commands.
-# The CPC emulator needs the RAM: 18.5 KB. Its peak on the device, in the setup
+# The CPC emulator needs the RAM: 18 KB. Its peak on the device, in the setup
 # menu, is 15,008 bytes, 8,240 of them in use after the boot (menu command C).
-set(CPC_HEAP_SIZE 0x4A00)
+set(CPC_HEAP_SIZE 0x4800)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_USE_STACK_GUARDS=1

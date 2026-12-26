@@ -46,12 +46,13 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
   je 16 KB, dann ein Deskriptor-Sektor (vor jeder Änderung gelöscht, zuletzt
   geschrieben). OS und BASIC des 6128 liegen in `CPCROMS_6128_FLASH` (0x100F8000, 32 KB,
   vom Ende der Region `FLASH` abgezweigt). `cpc6128.rom` oder `cpc664.rom` (je 32 KB, OS
-  + BASIC) Pflicht, `amsdos.rom` (16 KB) optional.
+  + BASIC) Pflicht, `amsdos.rom` (16 KB) optional. Danach läuft der CPC auch
+  ohne Karte.
   M im F10-Menü wechselt das Modell und merkt es sich (`MODEL` in der App-Konfiguration,
-  Vorgabe 6128); Spielstände des 6128 haben die Kennung `CPCST612`, F8 stellt das Modell um.
+  Vorgabe 6128; `settings_save` belegt dafür nur die nötigen 256-Byte-Seiten: 4 KB hat
+  der Heap bei offenem Menü nicht frei); Spielstände des 6128 haben die Kennung `CPCST612`, F8 stellt das Modell um.
   Für den Kern hat auch der 6128 nur 64 KB (`CPC.ram_size`); `emulator_init` würde beim
-  Modell 6128 auf 128 erhöhen, deshalb wird das Modell erst danach gesetzt. Danach läuft der CPC auch ohne
-  Karte. `CPC_ROMS_IN_RAM=1` legt das untere ROM (OS) ins RAM – noch nicht gemessen.
+  Modell 6128 auf 128 erhöhen, deshalb wird das Modell erst danach gesetzt. `CPC_ROMS_IN_RAM=1` legt das untere ROM (OS) ins RAM – noch nicht gemessen.
 - Amstrad-ROMs sind nicht im Repo. frank-cpc liefert sie in `sdcard/cpc.zip` mit
   (Ordner `cpc/rom/`). Zum Testen liegen Kopien in `sdcard/cpc/roms/` (gitignored).
   Offene Frage: Amstrad hat die Weitergabe der CPC-ROMs mit Emulatoren erlaubt; prüfen,
@@ -59,9 +60,9 @@ enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter 
 
 ## 4. Speicher (Stand 2026-12-26: 128 KB CPC-RAM)
 
-- RAM (192 KB bis 0x20030000): `.data` bis 0x2000386C, `.bss` bis 0x2002A560 (darin
-  `ram_shadow` 64 KB und `pageData` 64 KB), dann der Heap (19.104 Byte, garantiert
-  18.944, `CPC_HEAP_SIZE`), oben ab 0x2002F000 der Befehlsring.
+- RAM (192 KB bis 0x20030000): `.data` bis etwa 0x20003A00, `.bss` bis 0x2002A73C (darin
+  `ram_shadow` 64 KB und `pageData` 64 KB), dann der Heap (18.628 Byte, garantiert
+  18.432, `CPC_HEAP_SIZE`), oben ab 0x2002F000 der Befehlsring.
 - Alle vier Seiten des zweiten 64-KB-Blocks eines 6128 liegen im RAM. `cpcmachine.cpp`
   fängt dafür jedes OUT des Z80 ab (`--wrap` auf `z80_OUT_handler`) und blendet die Seiten
   bei den RAM-Konfigurationen 1-7 ein (`configBanks`; 1-3 benutzt CP/M Plus). Bis
@@ -351,6 +352,20 @@ Ziel: CRTC-Anteil von 23,7 ms auf ~1 ms, also ~9 ms pro Frame (~45 % Last).
   statt &DE65 (dorthin springen RUN und GOTO). `cpcplug_prepare` ändert das Byte und die
   Prüfsumme im letzten Byte.
 - Test auf dem PC: `CPCTEST_ROMS=a_1.rom,a_2.rom cpctest …`.
+
+## 6g. Bild oben, 80-Zeichen-Text unten
+
+Guild of Thieves, Jinxter und Corruption zeigen ab Zeile 150 MODE 2 unter einem MODE-0-Bild.
+In Low-Res verlor der Text jede zweite Spalte. Übernommen aus dem Pico-2-W-Projekt:
+
+- **RP:** `REZ` trägt im High-Byte die erste Mid-Res-Zeile (bis 196, 0 = keine). Die Farben
+  der MODE-2-Zeilen bekommen die ST-Farben 0 bis 3.
+- **ST:** Timer B kommt eine Zeile früher, der Handler wartet auf das Zeilenende
+  (Videozähler) und schaltet im rechten Rand um; dann zählt Timer B weiter bis Zeile 198
+  für den unteren Rand.
+- Solange Zeilen die Auflösung wechseln, steht `REZ` auf $FFFF; der ST kopiert dann nach,
+  bevor er das Bild zeigt (höchstens 12 VBL).
+- MODE 2 über einem anderen Modus bleibt in Low-Res (Pixelpaare).
 
 ## 7. Phasenplan
 
