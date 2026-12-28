@@ -6,9 +6,8 @@ into an Amstrad CPC 6128 or 664: the cartridge's RP2040 runs the CPC, and the
 Atari ST shows its picture, plays its sound on the YM2149 and lends it
 keyboard and joystick. Disc images come from the cartridge's SD card.
 
-The project is young (see [CHANGELOG.md](CHANGELOG.md)) and is in the
-store's **Testing** channel. Many games run, but not all; the
-[limits](#what-does-not-work-yet) below say why.
+Many games run, but not all; the [limits](#what-does-not-work-yet) below
+say why. [CHANGELOG.md](CHANGELOG.md) lists what each version added.
 
 ## What you need
 
@@ -30,13 +29,12 @@ store's **Testing** channel. Many games run, but not all; the
 
 ## Installation
 
-The app is in the Testing channel of the
-[SidecarTridge Microfirmware Store](https://md-store.sidecartridge.com/?channel=test#atari-st).
+The app is in the
+[SidecarTridge Microfirmware Store](https://md-store.sidecartridge.com/#atari-st/fb38ddf9-d35d-423e-9384-b6d7be6daf43).
 To install it from the Booster:
 
-1. Open the Booster's web page and go to **Apps**. Switch to the
-   **Testing** channel, find **Amstrad CPC Emulator** and click
-   **Download**.
+1. Open the Booster's web page and go to **Apps**. Find **Amstrad CPC
+   Emulator** and click **Download**.
 2. Copy the ROM files to the folder `/cpc/roms` of the SD card. These
    names work too: `6128.rom` and `664.rom` for the system ROMs,
    `amsdos_0.5.rom` for AMSDOS. The app creates `/cpc` and `/cpc/roms` at its first start if

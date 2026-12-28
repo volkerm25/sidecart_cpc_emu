@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.0 (2026-12-28) - release
+
+- **Version 1.0.0.** The emulator is the same as in v0.4.0. The app is now
+  in the store's stable channel, and the README describes the installation
+  without the Testing channel.
+- The app's icon has the same background as those of the other emulators.
+
 ## v0.4.0 (2026-12-26) - release
 
 The CPC 6128, readable text under pictures, and a turbo.

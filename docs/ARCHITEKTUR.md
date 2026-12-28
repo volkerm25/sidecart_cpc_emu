@@ -1,6 +1,6 @@
 # Amstrad CPC 664 auf dem SidecarTridge Multi-device – Architektur
 
-Stand 2026-12-19, v0.2.0. Drittes Projekt nach `sidecart_c64_emu` und
+Stand 2026-12-28, v1.0.0. Drittes Projekt nach `sidecart_c64_emu` und
 `sidecart_800xl_emu` (Nachbarordner unter `~/prj/`); deren `docs/ARCHITEKTUR.md`
 enthalten die Messungen und Entscheidungen zur ST-Ein-/Ausgabe, die hier weiter gelten.
 
@@ -403,6 +403,9 @@ kann. Anlass: Guild of Thieves lädt ständig von der Disc.
 11. **v0.4.0** – CPC 6128 mit eigenem ROM (Abschnitt 3), 128 KB ganz im RAM und die
     Konfigurationen 1-3 (Abschnitt 4), 80-Zeichen-Text unter einem Bild (Abschnitt 6g),
     Turbo (Abschnitt 6h), Setup-Menü ohne Netzwerkzeilen.
+12. **v1.0.0** – derselbe Emulator im **stable-Kanal**: Die CPC-URL steht in
+    `merge_apps.py` jetzt in `SOURCES`, damit listen ihn `apps.json` und
+    `apps-test.json`.
 
 ## 8. Gelernte Lektionen (aus C64/800XL, gelten weiter)
 
